@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Security.Claims;
 using Asp.Versioning;
 using Fintrack.Server.Domain.Users;
+using Fintrack.Server.Infrastructure.Mcp;
 using Fintrack.Server.Infrastructure.OAuth;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -90,10 +91,18 @@ public class AuthorizationController : ControllerBase
         var application = await _applicationManager.FindByClientIdAsync(request.ClientId!, cancellationToken)
             ?? throw new InvalidOperationException("The calling client application cannot be found.");
 
+        // RFC 8707: a client may only ask for tokens for a resource this server actually hosts.
+        var resources = request.GetResources();
+        var mcpResource = McpResource.GetUri(Request);
+        if (resources.Any(resource => !string.Equals(resource, mcpResource, StringComparison.Ordinal)))
+        {
+            return ForbidWithError(Errors.InvalidTarget, "The requested resource is not served by this authorization server.");
+        }
+
         var applicationId = await _applicationManager.GetIdAsync(application, cancellationToken);
         var scopes = request.GetScopes();
 
-        var principal = await _principalFactory.CreateAsync(user, scopes);
+        var principal = await _principalFactory.CreateAsync(user, scopes, resources);
         var identity = (ClaimsIdentity)principal.Identity!;
 
         // A permanent authorization is the record of the user's consent for this client and these
@@ -172,7 +181,9 @@ public class AuthorizationController : ControllerBase
         }
 
         // Rebuild the claims from the database so role changes apply on every refresh.
-        var principal = await _principalFactory.CreateAsync(user, result.Principal!.GetScopes());
+        // The audience stays the one approved at the authorization endpoint, whatever the token request says.
+        var principal = await _principalFactory.CreateAsync(
+            user, result.Principal!.GetScopes(), result.Principal!.GetResources());
         ((ClaimsIdentity)principal.Identity!).SetAuthorizationId(result.Principal!.GetAuthorizationId());
 
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

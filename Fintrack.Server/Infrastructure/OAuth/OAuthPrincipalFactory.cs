@@ -12,8 +12,9 @@ public interface IOAuthPrincipalFactory
 {
     /// <summary>
     /// Builds the principal OpenIddict turns into tokens for <paramref name="user"/>, limited to <paramref name="scopes"/>.
+    /// <paramref name="resources"/> are the resource servers the tokens are issued for (RFC 8707); they become the token audience.
     /// </summary>
-    Task<ClaimsPrincipal> CreateAsync(ApplicationUser user, IEnumerable<string> scopes);
+    Task<ClaimsPrincipal> CreateAsync(ApplicationUser user, IEnumerable<string> scopes, IEnumerable<string> resources);
 }
 
 internal sealed class OAuthPrincipalFactory : IOAuthPrincipalFactory
@@ -25,7 +26,10 @@ internal sealed class OAuthPrincipalFactory : IOAuthPrincipalFactory
         _userManager = userManager;
     }
 
-    public async Task<ClaimsPrincipal> CreateAsync(ApplicationUser user, IEnumerable<string> scopes)
+    public async Task<ClaimsPrincipal> CreateAsync(
+        ApplicationUser user,
+        IEnumerable<string> scopes,
+        IEnumerable<string> resources)
     {
         var identity = new ClaimsIdentity(
             authenticationType: TokenValidationParameters.DefaultAuthenticationType,
@@ -43,6 +47,7 @@ internal sealed class OAuthPrincipalFactory : IOAuthPrincipalFactory
         }
 
         identity.SetScopes(scopes);
+        identity.SetResources(resources);
         identity.SetDestinations(GetDestinations);
 
         return new ClaimsPrincipal(identity);

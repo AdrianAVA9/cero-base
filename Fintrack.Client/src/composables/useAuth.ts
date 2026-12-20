@@ -18,7 +18,7 @@ export function useAuth() {
 
   const checkSession = async () => {
     // Skip session check during prerendering
-    if ((window as any).__PRERENDER_INJECTED) {
+    if ((window as Window & { __PRERENDER_INJECTED?: boolean }).__PRERENDER_INJECTED) {
       isInitialized.value = true;
       isLoading.value = false;
       return;

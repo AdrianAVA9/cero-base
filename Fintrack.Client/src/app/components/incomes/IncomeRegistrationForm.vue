@@ -33,7 +33,6 @@ const {
   frequency,
   nextDate,
   categories,
-  selectedCategory,
   isSubmitDisabled,
   buildPayload,
   resetForNewEntry

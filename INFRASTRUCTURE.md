@@ -296,7 +296,7 @@ En el repositorio también existen carpetas de automatización y soporte: `.gith
 | Job | Runner | Qué ejecuta |
 |-----|--------|-------------|
 | `backend` | `windows-latest` | Pruebas unitarias (`Fintrack.Tests`) y de integración (`Fintrack.IntegrationTests`, con SQLite en memoria) |
-| `client` | `ubuntu-latest` | `npm ci`, verificación de tipos (`npm run type-check`) y pruebas (`vitest`) |
+| `client` | `ubuntu-latest` | `npm ci`, lint sin modificar archivos (`npm run lint:check`), verificación de tipos (`npm run type-check`) y pruebas (`vitest`) |
 
 El job `backend` usa Windows porque `Fintrack.Server.csproj` referencia el proyecto del cliente con una ruta cuya capitalización no coincide con la carpeta, lo cual solo se resuelve en un sistema de archivos que no distingue mayúsculas.
 

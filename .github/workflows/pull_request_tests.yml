@@ -73,6 +73,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Check only: unlike `npm run lint`, this never rewrites files.
+      - name: Lint
+        run: npm run lint:check
+
       - name: Type check
         run: npm run type-check
 

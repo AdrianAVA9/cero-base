@@ -13,8 +13,23 @@ export default defineConfigWithVueTs(
     files: ['**/*.{vue,ts,mts,tsx}'],
   },
 
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**']),
+  // Build output and locally generated reports are not source code.
+  globalIgnores([
+    '**/dist/**',
+    '**/dev-dist/**',
+    '**/dist-ssr/**',
+    '**/coverage/**',
+    '**/.unlighthouse/**',
+    '**/.wrangler/**',
+  ]),
 
   ...pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,
+
+  {
+    // App-shell components used once per layout; renaming them would ripple through every layout.
+    name: 'app/single-word-layout-components',
+    files: ['src/app/components/Header.vue', 'src/app/components/Sidebar.vue'],
+    rules: { 'vue/multi-word-component-names': 'off' },
+  },
 )

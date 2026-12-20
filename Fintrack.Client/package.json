@@ -13,6 +13,7 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "lint": "eslint . --fix --cache",
+    "lint:check": "eslint .",
     "test": "vitest",
     "test:ui": "vitest --ui",
     "deploy": "npm run build-only && wrangler deploy",

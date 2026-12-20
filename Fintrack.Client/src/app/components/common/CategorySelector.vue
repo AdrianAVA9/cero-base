@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, Transition } from 'vue'
+import { ref, computed } from 'vue'
 import type { CSSProperties } from 'vue'
 
 interface Category {

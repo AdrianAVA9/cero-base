@@ -135,6 +135,7 @@ app.UseCors("DefaultCors");
 
 app.UseOAuthPublicOrigin();
 app.UseAuthentication();
+app.UseResourceBoundTokens();
 app.UseAuthorization();
 app.UseRateLimiter();
 

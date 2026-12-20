@@ -18,15 +18,17 @@ public static class McpResource
     public const string AuthorizationPolicy = "McpAccess";
 
     /// <summary>
-    /// Scopes the MCP server uses. Read-only for now: dynamically registered clients can never be
-    /// granted more than this, whatever they ask for.
+    /// Scopes the MCP server uses: reading, plus recording new expenses and incomes. Dynamically
+    /// registered clients can never be granted more than this, whatever they ask for.
     /// </summary>
     public static readonly IReadOnlyList<string> Scopes = new[]
     {
         Permissions.BudgetsRead,
         Permissions.ExpensesRead,
         Permissions.IncomesRead,
-        Permissions.CategoriesRead
+        Permissions.CategoriesRead,
+        Permissions.ExpensesWrite,
+        Permissions.IncomesWrite
     };
 
     /// <summary>

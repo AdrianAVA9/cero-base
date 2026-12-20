@@ -4,6 +4,7 @@ using Fintrack.Server.Api.Mcp;
 using Fintrack.Server.Application.Budgets.Queries.GetBudgets;
 using Fintrack.Server.Application.Dashboard.Queries;
 using Fintrack.Server.Application.ExpenseCategories.Queries.GetAllExpenseCategories;
+using Fintrack.Server.Application.IncomeCategories.Queries.GetIncomeCategories;
 using Fintrack.Server.Application.Transactions.Queries;
 using Fintrack.Server.Domain.Abstractions;
 using Fintrack.Server.Domain.Budgets;
@@ -163,6 +164,22 @@ public sealed class FinanceReadToolsTests : BaseUnitTest
         await _sender.Received(1).Send(new GetAllExpenseCategoriesQuery(UserId), Arg.Any<CancellationToken>());
     }
 
+    // ── list_income_categories ──────────────────────────────────────
+
+    [Fact]
+    public async Task ListIncomeCategories_Should_MapToSlimCategories()
+    {
+        var id = Guid.NewGuid();
+        _sender.Send(Arg.Any<GetIncomeCategoriesQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success<IReadOnlyList<IncomeCategoryDto>>(
+                [new IncomeCategoryDto(id, "Salario", "payments", "#00ff00", IsEditable: false)]));
+
+        var result = await CreateTools().ListIncomeCategories(CancellationToken);
+
+        result.Should().Equal(new McpIncomeCategory(id, "Salario"));
+        await _sender.Received(1).Send(new GetIncomeCategoriesQuery(UserId), Arg.Any<CancellationToken>());
+    }
+
     // ── Cross-cutting ───────────────────────────────────────────────
 
     [Fact]
@@ -183,7 +200,7 @@ public sealed class FinanceReadToolsTests : BaseUnitTest
             .Where(x => x.Tool is not null)
             .ToList();
 
-        tools.Should().HaveCount(4);
+        tools.Should().HaveCount(5);
         foreach (var (method, tool) in tools)
         {
             tool!.ReadOnly.Should().BeTrue($"{method.Name} must be declared read-only");

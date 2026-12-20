@@ -221,25 +221,28 @@ El backend expone un servidor **MCP** (Model Context Protocol) en `/mcp` para qu
 
 * **Transporte:** Streamable HTTP, sin estado (no requiere afinidad de sesión detrás del proxy).
 * **SDK:** `ModelContextProtocol.AspNetCore` **2.4.1**. Es la última versión compatible con .NET 8; las versiones 2.5.0 y posteriores requieren .NET 10, y la 2.4.x ya no recibe mantenimiento.
-* **Autenticación:** solo acepta tokens OAuth emitidos para el recurso `https://cerobase.com/mcp` (parámetro `resource`, RFC 8707). No acepta la cookie de sesión ni tokens emitidos solo para la API.
+* **Autenticación:** solo acepta tokens OAuth emitidos para el recurso `https://cerobase.com/mcp` (parámetro `resource`, RFC 8707). No acepta la cookie de sesión ni tokens emitidos solo para la API. A la inversa, un token emitido para el MCP no sirve en la API REST (`401`): un cliente MCP solo puede hacer lo que ofrecen las herramientas.
 * **Descubrimiento:** `/.well-known/oauth-protected-resource/mcp` (RFC 9728) indica el servidor de autorización; `/.well-known/oauth-authorization-server` publica sus endpoints.
-* **Herramientas (solo lectura):**
+* **Herramientas:**
 
-| Herramienta | Qué devuelve | Scopes requeridos |
-|-------------|--------------|-------------------|
-| `list_budgets` | Presupuestos de un mes | `budgets:read` |
-| `list_transactions` | Gastos e ingresos de un mes | `expenses:read`, `incomes:read` |
-| `get_dashboard_summary` | Resumen financiero | `budgets:read`, `expenses:read`, `incomes:read` |
-| `list_expense_categories` | Categorías de gasto | `categories:read` |
+| Herramienta | Tipo | Qué hace | Scopes requeridos |
+|-------------|------|----------|-------------------|
+| `list_budgets` | Lectura | Presupuestos de un mes | `budgets:read` |
+| `list_transactions` | Lectura | Gastos e ingresos de un mes | `expenses:read`, `incomes:read` |
+| `get_dashboard_summary` | Lectura | Resumen financiero | `budgets:read`, `expenses:read`, `incomes:read` |
+| `list_expense_categories` | Lectura | Categorías de gasto | `categories:read` |
+| `list_income_categories` | Lectura | Categorías de ingreso | `incomes:read` |
+| `create_expense` | Escritura | Registra un gasto (un solo ítem) | `expenses:write` |
+| `create_income` | Escritura | Registra un ingreso (no recurrente) | `incomes:write` |
 
-Un cliente solo ve y puede invocar las herramientas cuyos scopes le fueron concedidos.
+Un cliente solo ve y puede invocar las herramientas cuyos scopes le fueron concedidos. Las herramientas de escritura únicamente **crean** registros (no editan ni eliminan) y validan monto, fecha, textos y que la categoría esté disponible para el usuario.
 
 #### Registro dinámico de clientes
 
 Los clientes MCP obtienen su `client_id` registrándose en `POST /connect/register` (RFC 7591). El endpoint es anónimo por diseño, por lo que aplica estas restricciones:
 
 * Todo cliente registrado es **público** (sin secreto, PKCE obligatorio) y requiere **consentimiento** del usuario.
-* Solo puede recibir los scopes de lectura de la tabla anterior, sin importar lo que solicite.
+* Solo puede recibir los scopes de la tabla anterior (lectura, más `expenses:write` e `incomes:write`), sin importar lo que solicite. Nunca scopes de eliminación ni de presupuestos o categorías en escritura.
 * URIs de redirección: `https`, `http` únicamente en loopback (`localhost`, `127.0.0.1`), o esquemas privados de aplicaciones nativas. Se rechazan `javascript:`, `data:`, `file:` y similares.
 * Límite global de registros por hora (`OAuth__RegistrationsPerHour`); al excederlo responde `429`.
 

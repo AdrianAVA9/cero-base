@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Fintrack.Server.Application.Budgets.Queries.GetBudgets;
 using Fintrack.Server.Application.Dashboard.Queries;
 using Fintrack.Server.Application.ExpenseCategories.Queries.GetAllExpenseCategories;
+using Fintrack.Server.Application.IncomeCategories.Queries.GetIncomeCategories;
 using Fintrack.Server.Application.Transactions.Queries;
 using Fintrack.Server.Infrastructure.Authorization;
 using MediatR;
@@ -14,8 +15,11 @@ namespace Fintrack.Server.Api.Mcp;
 /// <summary>An expense category as exposed to MCP clients (no navigation properties or audit fields).</summary>
 public sealed record McpExpenseCategory(Guid Id, string Name, string? Description, Guid? GroupId, bool IsCustom);
 
+/// <summary>An income category as exposed to MCP clients.</summary>
+public sealed record McpIncomeCategory(Guid Id, string Name);
+
 /// <summary>
-/// Read-only MCP tools. Like the API controllers they are thin: each one checks the same permission
+/// Read-only MCP tools (see <see cref="FinanceWriteTools"/> for the ones that add data). Like the API controllers they are thin: each one checks the same permission
 /// as its REST counterpart and delegates to the existing MediatR query for the signed-in user.
 /// </summary>
 [McpServerToolType]
@@ -94,6 +98,20 @@ public sealed class FinanceReadTools
         return result.Value
             .Select(c => new McpExpenseCategory(c.Id, c.Name, c.Description, c.GroupId, IsCustom: c.UserId is not null))
             .ToList();
+    }
+
+    [McpServerTool(Name = "list_income_categories", Title = "List income categories", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Lists the income categories available to the user (built-in and their own).")]
+    [HasPermission(Permissions.IncomesRead)]
+    public async Task<IReadOnlyList<McpIncomeCategory>> ListIncomeCategories(CancellationToken cancellationToken = default)
+    {
+        var result = await _sender.Send(new GetIncomeCategoriesQuery(GetUserId()), cancellationToken);
+        if (result.IsFailure)
+        {
+            throw new McpException(result.Error.Description);
+        }
+
+        return result.Value.Select(c => new McpIncomeCategory(c.Id, c.Name)).ToList();
     }
 
     private static readonly string[] AllowedTransactionTypes = ["All", "Income", "Expense"];

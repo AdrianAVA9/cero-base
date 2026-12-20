@@ -11,6 +11,7 @@ using Fintrack.Server.Infrastructure.Authorization;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fintrack.IntegrationTests.Mcp
@@ -30,6 +31,8 @@ namespace Fintrack.IntegrationTests.Mcp
 
         private static readonly string AllReadScopes = string.Join(' ',
             Permissions.BudgetsRead, Permissions.ExpensesRead, Permissions.IncomesRead, Permissions.CategoriesRead);
+
+        private static readonly string WriteScopes = string.Join(' ', Permissions.ExpensesWrite, Permissions.IncomesWrite);
 
         private readonly OAuthIntegrationTestWebAppFactory _factory;
 
@@ -69,7 +72,7 @@ namespace Fintrack.IntegrationTests.Mcp
             root.GetProperty("authorization_servers").EnumerateArray().Select(s => s.GetString())
                 .Should().Equal(Origin + "/");
             root.GetProperty("scopes_supported").EnumerateArray().Select(s => s.GetString())
-                .Should().BeEquivalentTo(AllReadScopes.Split(' '));
+                .Should().BeEquivalentTo(AllReadScopes.Split(' ').Concat(WriteScopes.Split(' ')));
         }
 
         [Theory]
@@ -172,8 +175,10 @@ namespace Fintrack.IntegrationTests.Mcp
 
             var tools = await ListToolsAsync(accessToken);
 
+            // Write tools exist but stay hidden: this token has no write scope.
             tools.Select(t => t.Name).Should().BeEquivalentTo(
-                "list_budgets", "list_transactions", "get_dashboard_summary", "list_expense_categories");
+                "list_budgets", "list_transactions", "get_dashboard_summary",
+                "list_expense_categories", "list_income_categories");
             tools.Should().OnlyContain(t => t.ReadOnly);
         }
 
@@ -230,10 +235,145 @@ namespace Fintrack.IntegrationTests.Mcp
         }
 
         // ═══════════════════════════════════════════════════════════════
+        // Write tools
+        // ═══════════════════════════════════════════════════════════════
+
+        [Fact]
+        public async Task ToolsList_Should_ShowWriteToolsAsNotReadOnly_When_TokenHasWriteScopes()
+        {
+            var accessToken = await GetAccessTokenAsync($"{AllReadScopes} {WriteScopes}");
+
+            var tools = await ListToolsAsync(accessToken);
+
+            tools.Where(t => !t.ReadOnly).Select(t => t.Name)
+                .Should().BeEquivalentTo("create_expense", "create_income");
+        }
+
+        [Fact]
+        public async Task CreateExpense_Should_PersistExpenseForTheTokensUser()
+        {
+            var accessToken = await GetAccessTokenAsync($"{Permissions.CategoriesRead} {Permissions.ExpensesWrite}");
+            var category = await DbContext.ExpenseCategories.AsNoTracking().FirstAsync(c => c.UserId == null);
+
+            using var json = await CallToolAsync(accessToken, "create_expense", new
+            {
+                amount = 42.5,
+                categoryId = category.Id,
+                date = "2026-03-15",
+                merchant = "Supermercado",
+                description = "Compra semanal"
+            });
+
+            IsToolError(json).Should().BeFalse(json.RootElement.GetRawText());
+
+            var userId = await GetUserIdAsync();
+            var expense = await DbContext.Expenses.AsNoTracking().Include(e => e.Items).SingleAsync();
+            expense.UserId.Should().Be(userId);
+            expense.TotalAmount.Should().Be(42.5m);
+            expense.Merchant.Should().Be("Supermercado");
+            expense.Date.Should().Be(new DateTime(2026, 3, 15));
+            expense.Items.Should().ContainSingle().Which.CategoryId.Should().Be(category.Id);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-5)]
+        [InlineData(10.123)]
+        public async Task CreateExpense_Should_FailAndPersistNothing_When_AmountIsInvalid(double amount)
+        {
+            var accessToken = await GetAccessTokenAsync(Permissions.ExpensesWrite);
+            var category = await DbContext.ExpenseCategories.AsNoTracking().FirstAsync(c => c.UserId == null);
+
+            using var json = await CallToolAsync(accessToken, "create_expense", new { amount, categoryId = category.Id });
+
+            IsToolError(json).Should().BeTrue(json.RootElement.GetRawText());
+            (await DbContext.Expenses.CountAsync()).Should().Be(0);
+        }
+
+        [Fact]
+        public async Task CreateExpense_Should_FailAndPersistNothing_When_CategoryIsNotAvailableToTheUser()
+        {
+            var accessToken = await GetAccessTokenAsync(Permissions.ExpensesWrite);
+
+            using var json = await CallToolAsync(
+                accessToken, "create_expense", new { amount = 10, categoryId = Guid.NewGuid() });
+
+            IsToolError(json).Should().BeTrue(json.RootElement.GetRawText());
+            json.RootElement.GetRawText().Should().Contain("list_expense_categories");
+            (await DbContext.Expenses.CountAsync()).Should().Be(0);
+        }
+
+        [Fact]
+        public async Task CreateExpense_Should_FailAndPersistNothing_When_TokenOnlyHasReadScopes()
+        {
+            var accessToken = await GetAccessTokenAsync(AllReadScopes);
+            var category = await DbContext.ExpenseCategories.AsNoTracking().FirstAsync(c => c.UserId == null);
+
+            using var json = await CallToolAsync(
+                accessToken, "create_expense", new { amount = 10, categoryId = category.Id });
+
+            var root = json.RootElement;
+            (root.TryGetProperty("error", out _) || IsToolError(json)).Should().BeTrue(root.GetRawText());
+            (await DbContext.Expenses.CountAsync()).Should().Be(0);
+        }
+
+        [Fact]
+        public async Task CreateIncome_Should_PersistIncomeForTheTokensUser()
+        {
+            var accessToken = await GetAccessTokenAsync($"{Permissions.IncomesRead} {Permissions.IncomesWrite}");
+
+            using var categories = await CallToolAsync(accessToken, "list_income_categories");
+            using var categoryList = JsonDocument.Parse(
+                categories.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!);
+            var categoryId = categoryList.RootElement[0].GetProperty("id").GetGuid();
+
+            using var json = await CallToolAsync(accessToken, "create_income", new
+            {
+                source = "Salario",
+                amount = 1500,
+                categoryId,
+                date = "2026-03-01"
+            });
+
+            IsToolError(json).Should().BeFalse(json.RootElement.GetRawText());
+
+            var userId = await GetUserIdAsync();
+            var income = await DbContext.Incomes.AsNoTracking().SingleAsync();
+            income.UserId.Should().Be(userId);
+            income.Amount.Should().Be(1500m);
+            income.Source.Should().Be("Salario");
+            income.CategoryId.Should().Be(categoryId);
+        }
+
+        [Fact]
+        public async Task Api_Should_RejectToken_When_ItWasIssuedForTheMcpResource()
+        {
+            // Same scopes the REST API would accept, but the token is bound to the MCP server.
+            var accessToken = await GetAccessTokenAsync($"{AllReadScopes} {WriteScopes}");
+
+            var read = await SendApiAsync("/api/v1/expensecategories", accessToken);
+            var session = await SendApiAsync("/api/v1/auth/session", accessToken);
+
+            read.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            session.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            read.Headers.WwwAuthenticate.ToString().Should().Contain("invalid_token");
+        }
+
+        // ═══════════════════════════════════════════════════════════════
         // Helpers
         // ═══════════════════════════════════════════════════════════════
 
         private sealed record ToolInfo(string Name, bool ReadOnly);
+
+        private static bool IsToolError(JsonDocument json) =>
+            json.RootElement.TryGetProperty("result", out var result) &&
+            result.TryGetProperty("isError", out var flag) && flag.GetBoolean();
+
+        private async Task<string> GetUserIdAsync()
+        {
+            var userManager = Scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            return (await userManager.FindByEmailAsync(Email))!.Id;
+        }
 
         private HttpClient CreateClient() =>
             _factory.CreateClient(new WebApplicationFactoryClientOptions

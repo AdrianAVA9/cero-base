@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Protocol;
+using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
 
 namespace Fintrack.Server.Infrastructure.Mcp;
@@ -65,17 +66,42 @@ public static class McpServerExtensions
             {
                 options.ServerInfo = new Implementation { Name = "CeroBase", Version = "1.0.0" };
                 options.ServerInstructions =
-                    "Read-only access to the signed-in user's personal finances in CeroBase: " +
-                    "budgets, expenses, incomes and expense categories. Amounts are in the user's own currency.";
+                    "Access to the signed-in user's personal finances in CeroBase: read budgets, expenses, " +
+                    "incomes and categories, and record new expenses and incomes. Amounts are in the user's " +
+                    "own currency. Recording tools add real entries: confirm amount, category and date with " +
+                    "the user before calling them, and never call one twice for the same entry.";
             })
             // Stateless: no session affinity needed behind the reverse proxy.
             .WithHttpTransport(options => options.Stateless = true)
             // Enforces [HasPermission] on each tool and hides tools the token cannot use.
             .AddAuthorizationFilters()
-            .WithTools<FinanceReadTools>();
+            .WithTools<FinanceReadTools>()
+            .WithTools<FinanceWriteTools>();
 
         return services;
     }
+
+    /// <summary>
+    /// A token issued for a specific resource (it has an audience) is only good at that resource.
+    /// Today the only such resource is the MCP server, so its tokens are refused everywhere else:
+    /// an MCP client can do what the MCP tools offer, not everything its scopes allow on the REST API.
+    /// Must run after <c>UseAuthentication</c>.
+    /// </summary>
+    public static IApplicationBuilder UseResourceBoundTokens(this IApplicationBuilder app) =>
+        app.Use((context, next) =>
+        {
+            if (context.User.Identity?.IsAuthenticated == true &&
+                !context.Request.Path.StartsWithSegments(McpResource.EndpointPath) &&
+                !context.User.GetAudiences().IsDefaultOrEmpty)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.WWWAuthenticate =
+                    "Bearer error=\"invalid_token\", error_description=\"The access token was not issued for this resource.\"";
+                return Task.CompletedTask;
+            }
+
+            return next(context);
+        });
 
     public static IEndpointConventionBuilder MapMcpModule(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapMcp(McpResource.EndpointPath)

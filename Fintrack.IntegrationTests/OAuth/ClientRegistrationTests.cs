@@ -52,7 +52,7 @@ namespace Fintrack.IntegrationTests.OAuth
         // ═══════════════════════════════════════════════════════════════
 
         [Fact]
-        public async Task Register_Should_CreatePublicReadOnlyClient_When_MetadataIsValid()
+        public async Task Register_Should_CreatePublicClientLimitedToMcpScopes_When_MetadataIsValid()
         {
             var response = await CreateClient().PostAsJsonAsync(RegisterUrl, new
             {
@@ -77,7 +77,8 @@ namespace Fintrack.IntegrationTests.OAuth
             root.GetProperty("redirect_uris").EnumerateArray().Select(u => u.GetString())
                 .Should().Equal("https://claude.example/api/mcp/auth_callback");
             root.GetProperty("scope").GetString()!.Split(' ').Should().BeEquivalentTo(
-                Permissions.BudgetsRead, Permissions.ExpensesRead, Permissions.IncomesRead, Permissions.CategoriesRead);
+                Permissions.BudgetsRead, Permissions.ExpensesRead, Permissions.IncomesRead, Permissions.CategoriesRead,
+                Permissions.ExpensesWrite, Permissions.IncomesWrite);
         }
 
         [Fact]
@@ -212,7 +213,7 @@ namespace Fintrack.IntegrationTests.OAuth
         }
 
         [Fact]
-        public async Task RegisteredClient_Should_NotObtainWriteScopes()
+        public async Task RegisteredClient_Should_NotObtainScopesOutsideTheMcpSet()
         {
             var clientId = await RegisterAsync("https://client.example/callback");
             var browser = await CreateLoggedInClientAsync();

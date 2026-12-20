@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Fintrack.Server.Api.Controllers.ExpenseCategories;
 using Fintrack.IntegrationTests.Infrastructure;
+using Fintrack.Server.Infrastructure.Authorization;
 using Xunit;
 
 namespace Fintrack.IntegrationTests.ExpenseCategories
@@ -68,7 +69,8 @@ namespace Fintrack.IntegrationTests.ExpenseCategories
         public async Task Create_Should_ReturnForbidden_When_NoWritePermission()
         {
             // Arrange
-            AuthenticateAs("user-12345", new[] { "categories:read" }); // Only read permission
+            // A dedicated read-only role: without a role, the default User role applies and may write.
+            AuthenticateAs("user-12345", roles: new[] { Roles.IntegrationTestCategoryReadOnly });
 
             var request = new RequestCreateExpenseCategory
             {

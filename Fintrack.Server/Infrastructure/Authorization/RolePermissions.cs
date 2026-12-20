@@ -41,6 +41,10 @@ namespace Fintrack.Server.Infrastructure.Authorization
                 Permissions.CategoriesRead,
                 Permissions.ExpensesRead
             },
+            [Roles.IntegrationTestCategoryReadOnly] = new HashSet<string>
+            {
+                Permissions.CategoriesRead
+            },
             [Roles.IntegrationTestNoIncomes] = new HashSet<string>
             {
                 Permissions.CategoriesRead

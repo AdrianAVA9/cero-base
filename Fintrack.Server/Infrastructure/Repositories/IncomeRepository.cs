@@ -53,12 +53,15 @@ internal sealed class IncomeRepository : IIncomeRepository
         DateTime end,
         CancellationToken cancellationToken = default)
     {
-        // For Postgres, we can sum directly. 
-        // For consistency with RecurringIncomeRepository (SQLite compatibility in tests), we sum in-memory if needed,
-        // but here we'll use SumAsync since this is likely always used with a Real provider in production.
-        return await _dbContext.Incomes
+        // SQLite (used by the integration tests) cannot translate Sum on decimal, so the amounts are
+        // summed in memory, as RecurringIncomeRepository does. The row set is one user's incomes for
+        // one period, so it stays small.
+        var amounts = await _dbContext.Incomes
             .AsNoTracking()
             .Where(i => i.UserId == userId && i.Date >= start && i.Date < end)
-            .SumAsync(i => i.Amount, cancellationToken);
+            .Select(i => i.Amount)
+            .ToListAsync(cancellationToken);
+
+        return amounts.Sum();
     }
 }

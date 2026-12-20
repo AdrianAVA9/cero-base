@@ -12,6 +12,11 @@ namespace Fintrack.Server.Infrastructure.Authorization
         public const string IntegrationTestNoBudgets = "IntegrationTest.NoBudgets";
 
         /// <summary>
+        /// Integration tests: can read categories but not mutate them.
+        /// </summary>
+        public const string IntegrationTestCategoryReadOnly = "IntegrationTest.CategoryReadOnly";
+
+        /// <summary>
         /// Integration tests: can read budgets but not mutate them.
         /// </summary>
         public const string IntegrationTestBudgetReadOnly = "IntegrationTest.BudgetReadOnly";

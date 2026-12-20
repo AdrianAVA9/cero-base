@@ -40,20 +40,14 @@ public sealed class GetBudgetsQueryHandlerTests : BaseUnitTest
             .GetUserBudgetsByMonthWithCategoryAsync(userId, month, year, CancellationToken)
             .Returns(new List<Budget> { budget });
 
-        _recurringIncomeRepository
-            .SumActiveAmountForUserBeforeAsync(
-                userId,
-                Arg.Is<DateTime>(d => d == new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1)),
-                CancellationToken)
-            .Returns(5000m);
-
+        // Monthly income is the sum of the incomes recorded in the requested month.
         _incomeRepository
             .SumAmountForUserInPeriodAsync(
                 userId,
-                Arg.Any<DateTime>(),
-                Arg.Any<DateTime>(),
+                Arg.Is<DateTime>(d => d == new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc)),
+                Arg.Is<DateTime>(d => d == new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1)),
                 CancellationToken)
-            .Returns(0m);
+            .Returns(5000m);
 
         var spentByCategory = new Dictionary<Guid, decimal> { { category.Id, 800m } };
         _expenseRepository
@@ -94,9 +88,10 @@ public sealed class GetBudgetsQueryHandlerTests : BaseUnitTest
             .GetUserBudgetsByMonthWithCategoryAsync(BudgetTestDoubles.DefaultUserId, 1, 2024, CancellationToken)
             .Returns(Array.Empty<Budget>());
 
-        _recurringIncomeRepository
-            .SumActiveAmountForUserBeforeAsync(
+        _incomeRepository
+            .SumAmountForUserInPeriodAsync(
                 Arg.Any<string>(),
+                Arg.Any<DateTime>(),
                 Arg.Any<DateTime>(),
                 CancellationToken)
             .Returns(0m);
@@ -131,8 +126,8 @@ public sealed class GetBudgetsQueryHandlerTests : BaseUnitTest
             .GetUserBudgetsByMonthWithCategoryAsync(userId, 3, 2024, CancellationToken)
             .Returns(Array.Empty<Budget>());
 
-        _recurringIncomeRepository
-            .SumActiveAmountForUserBeforeAsync(userId, Arg.Any<DateTime>(), CancellationToken)
+        _incomeRepository
+            .SumAmountForUserInPeriodAsync(userId, Arg.Any<DateTime>(), Arg.Any<DateTime>(), CancellationToken)
             .Returns(0m);
 
         _expenseRepository

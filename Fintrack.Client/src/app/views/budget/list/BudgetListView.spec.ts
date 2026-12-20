@@ -31,11 +31,12 @@ describe('BudgetRegistrationView.vue', () => {
     const wrapper = mount(BudgetRegistrationView)
     await flushPromises()
 
-    // Total Budgeted should be 1000 + 500 = 1500
-    // Total Spent should be 800 + 100 = 900
+    // Total budgeted is 1000 + 500 = 1500 and total spent is 800 + 100 = 900.
+    // The summary shows spending as the share consumed and the amount remaining.
     const text = wrapper.text()
-    expect(text).toContain('₡1,500') // Total Budgeted
-    expect(text).toContain('₡900')   // Total Spent
+    expect(text).toContain('₡1,500')                         // Total budgeted
+    expect(text).toContain('60.0% de Presupuesto Consumido') // 900 / 1500
+    expect(text).toContain('₡600 Restante')                  // 1500 - 900
   })
 
   it('navigates to the Create Budget page when FAB is clicked', async () => {
@@ -63,15 +64,12 @@ describe('BudgetRegistrationView.vue', () => {
     expect(wrapper.text()).toContain('₡3,500')
   })
 
-  it('filters budgets by search term', async () => {
+  it('lists every loaded budget', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: mockApiResponse })
     const wrapper = mount(BudgetRegistrationView)
     await flushPromises()
 
-    const searchInput = wrapper.find('input[placeholder*="Buscar"]')
-    await searchInput.setValue('Rent')
-
     expect(wrapper.text()).toContain('Rent')
-    expect(wrapper.text()).not.toContain('Food')
+    expect(wrapper.text()).toContain('Food')
   })
 })

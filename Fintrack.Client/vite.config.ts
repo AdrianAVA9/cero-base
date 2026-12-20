@@ -146,6 +146,10 @@ export default defineConfig({
             },
             workbox: {
                 globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+                // The service worker answers page navigations with the cached app shell. Routes served
+                // by the backend must be excluded, or the browser never reaches the server: an OAuth
+                // client sending the user to /connect/authorize would get the app instead.
+                navigateFallbackDenylist: [/^\/api\//, /^\/connect\//, /^\/\.well-known\//, /^\/mcp(\/|$)/],
                 runtimeCaching: [
                     {
                         urlPattern: /^https:\/\/localhost:7185\/api\/.*/i,

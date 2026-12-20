@@ -1,0 +1,1 @@
+# Keeps wwwroot in the repository. The client build output is published here; in Development a missing folder stops the server at startup.

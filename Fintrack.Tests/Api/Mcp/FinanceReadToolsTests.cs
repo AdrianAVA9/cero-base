@@ -134,7 +134,7 @@ public sealed class FinanceReadToolsTests : BaseUnitTest
     public async Task GetDashboardSummary_Should_QueryForCurrentUserAndDate()
     {
         var referenceDate = new DateTimeOffset(2026, 3, 15, 0, 0, 0, TimeSpan.Zero);
-        var summary = new DashboardSummaryDto(100m, 50m, 20m, 1.5, -2.5, [], [], [], []);
+        var summary = new DashboardSummaryDto(100m, 50m, 20m, 1.5, -2.5, [], [], [], [], new UnbudgetedSpendingDto(0m, 0));
         _sender.Send(Arg.Any<GetDashboardSummaryQuery>(), Arg.Any<CancellationToken>()).Returns(summary);
 
         var result = await CreateTools().GetDashboardSummary(referenceDate, CancellationToken);

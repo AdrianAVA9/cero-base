@@ -225,7 +225,7 @@ public static class OAuthServerExtensions
             oauthOptions.EncryptionCertificate,
             oauthOptions.EncryptionCertificatePassword);
 
-        options.AddSigningCertificate(signing)
-               .AddEncryptionCertificate(encryption);
+        options.AddSigningKey(signing)
+               .AddEncryptionKey(encryption);
     }
 }

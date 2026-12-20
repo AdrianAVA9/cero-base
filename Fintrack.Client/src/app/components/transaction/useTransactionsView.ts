@@ -1,6 +1,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { parseCalendarDateFromApi } from '@/app/utils/calendarDate'
+import { groupTransactionsByDay } from '@/app/components/transaction/transactionGroups'
 import transactionService, { type TransactionDto } from '@/services/transactionService'
 
 export function useTransactionsView() {
@@ -46,37 +46,8 @@ export function useTransactionsView() {
     })
   })
 
-  const groupedTransactions = computed(() => {
-    const groups: Record<string, TransactionDto[]> = {}
-    const locale = navigator.language || 'es-ES'
-
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-
-    const yesterday = new Date(today)
-    yesterday.setDate(today.getDate() - 1)
-
-    filteredTransactions.value.forEach((transaction) => {
-      const date = parseCalendarDateFromApi(transaction.date)
-
-      let groupKey = ''
-      if (date.toDateString() === today.toDateString()) {
-        groupKey = 'Hoy'
-      } else if (date.toDateString() === yesterday.toDateString()) {
-        groupKey = 'Ayer'
-      } else {
-        groupKey = date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
-        groupKey = groupKey.charAt(0).toUpperCase() + groupKey.slice(1)
-      }
-
-      if (!groups[groupKey]) {
-        groups[groupKey] = []
-      }
-      groups[groupKey]!.push(transaction)
-    })
-
-    return Object.entries(groups).map(([date, items]) => ({ date, items }))
-  })
+  // Totals follow what is on screen: with a search or type filter they cover the visible entries only.
+  const groupedTransactions = computed(() => groupTransactionsByDay(filteredTransactions.value))
 
   const formatCurrency = (amount: number) =>
     new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC' }).format(amount)

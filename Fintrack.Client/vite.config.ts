@@ -44,6 +44,23 @@ if (!isCI && (!fs.existsSync(certFilePath) || !fs.existsSync(keyFilePath))) {
     }
 }
 
+/** Short commit hash for the version shown in Settings. CI exposes it in the environment; locally git does. */
+function resolveCommit(): string {
+    const fromEnv = env.WORKERS_CI_COMMIT_SHA || env.CF_PAGES_COMMIT_SHA || env.GITHUB_SHA;
+    if (fromEnv) return fromEnv.slice(0, 7);
+    try {
+        const result = child_process.spawnSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' });
+        return result.status === 0 ? result.stdout.trim() : '';
+    } catch {
+        return '';
+    }
+}
+
+/** The product version lives in package.json; see "Versioning" in the root AGENTS.md. */
+const appVersion: string = JSON.parse(
+    fs.readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')
+).version;
+
 const target = env.ASPNETCORE_HTTPS_PORT ? `https://localhost:${env.ASPNETCORE_HTTPS_PORT}` :
     env.ASPNETCORE_URLS ? env.ASPNETCORE_URLS.split(';')[0] : 'https://localhost:7185';
 
@@ -182,6 +199,11 @@ export default defineConfig({
               ]
             : [])
     ],
+    define: {
+        __APP_VERSION__: JSON.stringify(appVersion),
+        __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+        __APP_COMMIT__: JSON.stringify(resolveCommit())
+    },
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url))

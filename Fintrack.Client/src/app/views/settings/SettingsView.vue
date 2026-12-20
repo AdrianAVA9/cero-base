@@ -6,7 +6,7 @@ import AppButton from '@/app/components/common/AppButton.vue';
 import SettingsAccountSection from '@/app/components/settings/SettingsAccountSection.vue';
 import SettingsCategoriesSection from '@/app/components/settings/SettingsCategoriesSection.vue';
 import SettingsPreferencesSection from '@/app/components/settings/SettingsPreferencesSection.vue';
-import clientPackage from '../../../../package.json';
+import SettingsVersionSection from '@/app/components/settings/SettingsVersionSection.vue';
 
 const router = useRouter();
 
@@ -28,9 +28,6 @@ const displayName = computed(() => {
   return u;
 });
 
-const appVersion = clientPackage.version as string;
-const appLabel = 'CEROBASE';
-
 async function handleLogout() {
   await logout();
 }
@@ -47,6 +44,7 @@ async function handleLogout() {
       @income-categories="router.push({ name: 'SettingsIncomeCategories' })"
     />
     <SettingsPreferencesSection />
+    <SettingsVersionSection />
     <section class="pt-2">
       <AppButton
         variant="danger"
@@ -58,10 +56,5 @@ async function handleLogout() {
         Cerrar sesión
       </AppButton>
     </section>
-    <p
-      class="text-center text-[10px] text-on-surface-variant font-bold uppercase tracking-[0.3em] opacity-40"
-    >
-      {{ appLabel }} v{{ appVersion }}
-    </p>
   </div>
 </template>

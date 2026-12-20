@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import SurfaceCard from '@/app/components/common/SurfaceCard.vue'
+import type { TransactionGroup } from '@/app/components/transaction/transactionGroups'
 import type { TransactionDto } from '@/services/transactionService'
 
-interface GroupedTransactions {
-  date: string
-  items: TransactionDto[]
-}
-
-defineProps<{
-  groups: GroupedTransactions[]
+const props = defineProps<{
+  groups: TransactionGroup[]
   formatCurrency: (amount: number) => string
 }>()
+
+const formatDayTotal = (total: number): string => `${total > 0 ? '+' : ''}${props.formatCurrency(total)}`
 
 const emit = defineEmits<{
   (event: 'select-transaction', value: TransactionDto): void
@@ -19,12 +17,19 @@ const emit = defineEmits<{
 
 <template>
   <section class="space-y-12">
-    <div v-for="group in groups" :key="group.date" class="space-y-6">
+    <div v-for="group in groups" :key="group.key" class="space-y-6">
       <div class="flex items-center gap-4 px-1">
         <h3 class="font-headline whitespace-nowrap text-[10px] font-black uppercase tracking-[0.3em] text-on-surface-variant">
           {{ group.date }}
         </h3>
         <div class="h-px w-full bg-white/[0.03]"></div>
+        <!-- Net of the day: deliberately quiet, so it reads as context and not as a headline -->
+        <p
+          class="whitespace-nowrap text-[10px] font-medium tabular-nums text-on-surface-variant/60"
+          :aria-label="`Total del día: ${formatDayTotal(group.total)}`"
+        >
+          {{ formatDayTotal(group.total) }}
+        </p>
       </div>
 
       <div class="space-y-3">

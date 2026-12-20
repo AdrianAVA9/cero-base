@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Fintrack.Server.Infrastructure.Data;
 
@@ -98,6 +99,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IUnitOfW
         base.OnModelCreating(builder);
 
         ConfigureIdentitySchema(builder);
+        ConfigureOAuthSchema(builder);
         ConfigureAppSchema(builder);
 
         // Global ValueConverter for DateTime to ensure UTC for PostgreSQL
@@ -244,6 +246,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IUnitOfW
         builder.Entity<IdentityUserLogin<string>>().ToTable("AspNetUserLogins", IdentitySchema);
         builder.Entity<IdentityRoleClaim<string>>().ToTable("AspNetRoleClaims", IdentitySchema);
         builder.Entity<IdentityUserToken<string>>().ToTable("AspNetUserTokens", IdentitySchema);
+    }
+
+    /// <summary>
+    /// OAuth clients, authorizations, scopes and tokens (OpenIddict) share the <c>identity</c> schema.
+    /// Registered here, not through <c>DbContextOptions</c>, so every provider (Npgsql, SQLite, InMemory) gets the model.
+    /// </summary>
+    private static void ConfigureOAuthSchema(ModelBuilder builder)
+    {
+        builder.UseOpenIddict();
+
+        builder.Entity<OpenIddictEntityFrameworkCoreApplication>().ToTable("OpenIddictApplications", IdentitySchema);
+        builder.Entity<OpenIddictEntityFrameworkCoreAuthorization>().ToTable("OpenIddictAuthorizations", IdentitySchema);
+        builder.Entity<OpenIddictEntityFrameworkCoreScope>().ToTable("OpenIddictScopes", IdentitySchema);
+        builder.Entity<OpenIddictEntityFrameworkCoreToken>().ToTable("OpenIddictTokens", IdentitySchema);
     }
 
     /// <summary>

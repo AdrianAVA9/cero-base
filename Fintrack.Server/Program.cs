@@ -15,6 +15,7 @@ using Fintrack.Server.Infrastructure.Data;
 using Fintrack.Server.Infrastructure;
 using Fintrack.Server.Infrastructure.Authorization;
 using Fintrack.Server.Infrastructure.Email;
+using Fintrack.Server.Infrastructure.OAuth;
 using Fintrack.Server.Api.Middleware;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Fintrack.Server.Infrastructure.Data.Seeders;
@@ -55,6 +56,10 @@ builder.Services.AddPermissionAuthorization();
 
 builder.Services.AddIdentityApiEndpoints<ApplicationUser>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+
+// OAuth 2.1 authorization server + bearer validation.
+// MUST be registered after AddIdentityApiEndpoints so its default authentication scheme wins.
+builder.Services.AddOAuthServer(builder.Configuration, builder.Environment);
 
 // Override Identity's built-in no-op email sender with our SMTP implementation.
 // These MUST be registered after AddIdentityApiEndpoints to take effect.
@@ -124,6 +129,8 @@ app.UseHttpsRedirection();
 
 app.UseCors("DefaultCors");
 
+app.UseOAuthPublicOrigin();
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapIdentityApi<ApplicationUser>();

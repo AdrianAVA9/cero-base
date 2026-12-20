@@ -26,6 +26,12 @@ export const routes: RouteRecordRaw[] = [
         path: 'reset-password',
         name: 'ResetPassword',
         component: () => import('@/auth/password-reset/ResetPasswordView.vue')
+      },
+      {
+        // OAuth consent screen. The authorization request arrives as a query param: /auth/consent?returnUrl=...
+        path: 'consent',
+        name: 'OAuthConsent',
+        component: () => import('@/auth/consent/ConsentView.vue')
       }
     ]
   }

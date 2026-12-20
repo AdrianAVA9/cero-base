@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using Fintrack.Server.Infrastructure.Authorization;
 using Fintrack.Server.Application.Transactions.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -25,7 +26,10 @@ namespace Fintrack.Server.Api.Controllers.Transactions
         // ═══════════════════════════════════════════════════════════════
         // GET: api/v1/transactions
         // ═══════════════════════════════════════════════════════════════
+        // Lists both expenses and incomes, so it needs both read permissions.
         [HttpGet]
+        [HasPermission(Permissions.ExpensesRead)]
+        [HasPermission(Permissions.IncomesRead)]
         public async Task<IActionResult> Get(
             [FromQuery] int year,
             [FromQuery] int month,

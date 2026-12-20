@@ -15,6 +15,11 @@ describe('getAuthRedirectForPath', () => {
     expect(getAuthRedirectForPath('/auth/login', true)).toBe('/app')
   })
 
+  it('never redirects the OAuth consent screen, signed in or not', () => {
+    expect(getAuthRedirectForPath('/auth/consent', true)).toBeNull()
+    expect(getAuthRedirectForPath('/auth/consent', false)).toBeNull()
+  })
+
   it('does not redirect authenticated users already in /app', () => {
     expect(getAuthRedirectForPath('/app/dashboard', true)).toBeNull()
   })

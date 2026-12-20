@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using Fintrack.Server.Infrastructure.OAuth;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using NSubstitute;
 using OpenIddict.Server;
 
@@ -15,7 +17,8 @@ public class OAuthCertificateLoaderTests
 {
     private const string Setting = "OAuth:SigningCertificate";
 
-    private static string CreateBase64Pfx(string? password, X509KeyUsageFlags usage, bool includePrivateKey = true)
+    private static (string Base64, string Thumbprint, RSAParameters PublicKey) CreatePfx(
+        string? password, X509KeyUsageFlags usage)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=Test OAuth", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -25,34 +28,75 @@ public class OAuthCertificateLoaderTests
             DateTimeOffset.UtcNow.AddDays(-1),
             DateTimeOffset.UtcNow.AddYears(1));
 
-        var bytes = includePrivateKey
-            ? certificate.Export(X509ContentType.Pfx, password)
-            : certificate.Export(X509ContentType.Cert);
-
-        return Convert.ToBase64String(bytes);
+        return (
+            Convert.ToBase64String(certificate.Export(X509ContentType.Pfx, password)),
+            certificate.Thumbprint,
+            rsa.ExportParameters(includePrivateParameters: false));
     }
+
+    private static string CreateBase64Pfx(string? password, X509KeyUsageFlags usage) =>
+        CreatePfx(password, usage).Base64;
 
     // ── Loader ──────────────────────────────────────────────────────
 
     [Fact]
-    public void Should_LoadCertificateWithPrivateKey_When_PfxHasPassword()
+    public void Should_LoadTheCertificatesPrivateKey_When_PfxHasPassword()
     {
-        var pfx = CreateBase64Pfx("pfx-password", X509KeyUsageFlags.DigitalSignature);
+        var (pfx, thumbprint, publicKey) = CreatePfx("pfx-password", X509KeyUsageFlags.DigitalSignature);
 
-        using var certificate = OAuthCertificateLoader.Load(Setting, pfx, "pfx-password");
+        var key = OAuthCertificateLoader.Load(Setting, pfx, "pfx-password");
 
-        certificate.HasPrivateKey.Should().BeTrue();
-        certificate.Subject.Should().Be("CN=Test OAuth");
+        key.PrivateKeyStatus.Should().Be(PrivateKeyStatus.Exists);
+        key.KeyId.Should().Be(thumbprint);
+        key.Rsa.ExportParameters(false).Modulus.Should().Equal(publicKey.Modulus);
     }
 
-    [Fact]
-    public void Should_LoadCertificate_When_PfxHasNoPassword()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void Should_LoadKey_When_PfxHasNoPassword(string? suppliedPassword)
     {
         var pfx = CreateBase64Pfx(password: null, X509KeyUsageFlags.DigitalSignature);
 
-        using var certificate = OAuthCertificateLoader.Load(Setting, pfx, password: null);
+        var key = OAuthCertificateLoader.Load(Setting, pfx, suppliedPassword);
 
-        certificate.HasPrivateKey.Should().BeTrue();
+        key.PrivateKeyStatus.Should().Be(PrivateKeyStatus.Exists);
+    }
+
+    [Fact]
+    public void Should_ProduceAKeyThatSignsAndDecrypts()
+    {
+        var pfx = CreateBase64Pfx("pfx-password", X509KeyUsageFlags.DigitalSignature);
+        var key = OAuthCertificateLoader.Load(Setting, pfx, "pfx-password");
+        var data = Encoding.UTF8.GetBytes("round trip");
+
+        var signature = key.Rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var encrypted = key.Rsa.Encrypt(data, RSAEncryptionPadding.OaepSHA1);
+
+        key.Rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).Should().BeTrue();
+        key.Rsa.Decrypt(encrypted, RSAEncryptionPadding.OaepSHA1).Should().Equal(data);
+    }
+
+    [Fact]
+    public void Should_ReturnTheSameKeyId_When_TheSamePfxIsLoadedAgain()
+    {
+        // A restart must not change the key id, or tokens issued earlier could not be matched to the key.
+        var pfx = CreateBase64Pfx("pfx-password", X509KeyUsageFlags.DigitalSignature);
+
+        var first = OAuthCertificateLoader.Load(Setting, pfx, "pfx-password");
+        var second = OAuthCertificateLoader.Load(Setting, pfx, "pfx-password");
+
+        second.KeyId.Should().Be(first.KeyId);
+    }
+
+    [Fact]
+    public void Should_IgnoreSurroundingWhitespace_In_TheBase64Value()
+    {
+        var pfx = CreateBase64Pfx("pfx-password", X509KeyUsageFlags.DigitalSignature);
+
+        var key = OAuthCertificateLoader.Load(Setting, $"  {pfx}\r\n", "pfx-password");
+
+        key.PrivateKeyStatus.Should().Be(PrivateKeyStatus.Exists);
     }
 
     [Theory]
@@ -75,21 +119,38 @@ public class OAuthCertificateLoaderTests
     }
 
     [Fact]
-    public void Should_Throw_When_PasswordIsWrong()
+    public void Should_Throw_When_ValueIsBase64ButNotAPfx()
+    {
+        var notAPfx = Convert.ToBase64String(Encoding.UTF8.GetBytes("this is not a certificate file"));
+
+        var act = () => OAuthCertificateLoader.Load(Setting, notAPfx, "pfx-password");
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*could not be opened as a PFX*");
+    }
+
+    [Theory]
+    [InlineData("wrong")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Should_Throw_When_PasswordIsWrong(string? suppliedPassword)
     {
         var pfx = CreateBase64Pfx("pfx-password", X509KeyUsageFlags.DigitalSignature);
 
-        var act = () => OAuthCertificateLoader.Load(Setting, pfx, "wrong");
+        var act = () => OAuthCertificateLoader.Load(Setting, pfx, suppliedPassword);
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*could not be opened as a PFX*");
     }
 
     [Fact]
-    public void Should_Throw_When_CertificateHasNoPrivateKey()
+    public void Should_Throw_When_PfxHasNoPrivateKey()
     {
-        var publicOnly = CreateBase64Pfx(null, X509KeyUsageFlags.DigitalSignature, includePrivateKey: false);
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Public only", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var withKey = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        using var publicOnly = new X509Certificate2(withKey.Export(X509ContentType.Cert));
+        var pfx = Convert.ToBase64String(publicOnly.Export(X509ContentType.Pfx, "pfx-password"));
 
-        var act = () => OAuthCertificateLoader.Load(Setting, publicOnly, null);
+        var act = () => OAuthCertificateLoader.Load(Setting, pfx, "pfx-password");
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*does not contain a private key*");
     }
@@ -109,12 +170,14 @@ public class OAuthCertificateLoaderTests
     [Fact]
     public void Should_UseConfiguredCertificates_When_EnvironmentIsProduction()
     {
+        var signing = CreatePfx("s", X509KeyUsageFlags.DigitalSignature);
+        var encryption = CreatePfx("e", X509KeyUsageFlags.KeyEncipherment);
         var configuration = Configuration(new()
         {
             ["OAuth:Issuer"] = "https://cerobase.com/",
-            ["OAuth:SigningCertificate"] = CreateBase64Pfx("s", X509KeyUsageFlags.DigitalSignature),
+            ["OAuth:SigningCertificate"] = signing.Base64,
             ["OAuth:SigningCertificatePassword"] = "s",
-            ["OAuth:EncryptionCertificate"] = CreateBase64Pfx("e", X509KeyUsageFlags.KeyEncipherment),
+            ["OAuth:EncryptionCertificate"] = encryption.Base64,
             ["OAuth:EncryptionCertificatePassword"] = "e"
         });
 
@@ -125,8 +188,8 @@ public class OAuthCertificateLoaderTests
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
 
-        options.SigningCredentials.Should().ContainSingle();
-        options.EncryptionCredentials.Should().ContainSingle();
+        options.SigningCredentials.Should().ContainSingle().Which.Key.KeyId.Should().Be(signing.Thumbprint);
+        options.EncryptionCredentials.Should().ContainSingle().Which.Key.KeyId.Should().Be(encryption.Thumbprint);
         options.Issuer.Should().Be(new Uri("https://cerobase.com/"));
     }
 

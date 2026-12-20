@@ -194,6 +194,53 @@ public class OAuthCertificateLoaderTests
     }
 
     [Fact]
+    public void Should_UseConfiguredCertificates_When_EnvironmentIsDevelopment()
+    {
+        // Lets a developer exercise the production certificate path locally.
+        var signing = CreatePfx("s", X509KeyUsageFlags.DigitalSignature);
+        var encryption = CreatePfx("e", X509KeyUsageFlags.KeyEncipherment);
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddOAuthServer(
+            Configuration(new()
+            {
+                ["OAuth:SigningCertificate"] = signing.Base64,
+                ["OAuth:SigningCertificatePassword"] = "s",
+                ["OAuth:EncryptionCertificate"] = encryption.Base64,
+                ["OAuth:EncryptionCertificatePassword"] = "e"
+            }),
+            environment);
+
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
+
+        options.SigningCredentials.Should().ContainSingle().Which.Key.KeyId.Should().Be(signing.Thumbprint);
+        options.EncryptionCredentials.Should().ContainSingle().Which.Key.KeyId.Should().Be(encryption.Thumbprint);
+    }
+
+    [Fact]
+    public void Should_FailAtStartup_When_OnlyOneCertificateIsConfiguredInDevelopment()
+    {
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+        var services = new ServiceCollection();
+        services.AddLogging();
+
+        var act = () => services.AddOAuthServer(
+            Configuration(new()
+            {
+                ["OAuth:SigningCertificate"] = CreateBase64Pfx("s", X509KeyUsageFlags.DigitalSignature),
+                ["OAuth:SigningCertificatePassword"] = "s"
+            }),
+            environment);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("OAuth:EncryptionCertificate must be configured*");
+    }
+
+    [Fact]
     public void Should_FailAtStartup_When_CertificatesAreMissingInProduction()
     {
         var services = new ServiceCollection();

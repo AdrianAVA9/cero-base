@@ -22,6 +22,12 @@ public sealed class OAuthOptions
     public string LoginUrl { get; set; } = "/auth/login";
 
     /// <summary>
+    /// Where the authorization endpoint sends a logged-in user who has not yet approved the client.
+    /// Receives the original authorization request as <c>returnUrl</c>, like <see cref="LoginUrl"/>.
+    /// </summary>
+    public string ConsentUrl { get; set; } = "/auth/consent";
+
+    /// <summary>
     /// Base64-encoded PFX (with private key) used to sign tokens. Required outside Development/Testing.
     /// Supplied through configuration (e.g. the App Service setting <c>OAuth__SigningCertificate</c>), never committed.
     /// </summary>

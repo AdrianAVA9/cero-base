@@ -228,6 +228,15 @@ export default defineConfig({
             '^/api': {
                 target,
                 secure: false
+            },
+            // OAuth 2.1 authorization server (authorize, token, revoke) and its discovery metadata
+            '^/connect': {
+                target,
+                secure: false
+            },
+            '^/\\.well-known': {
+                target,
+                secure: false
             }
         },
         port: 5173,

@@ -28,6 +28,9 @@ public class AuthorizationController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IOAuthPrincipalFactory _principalFactory;
+    private const string ConsentParameter = "consent";
+    private const string ConsentDenied = "denied";
+
     private readonly OAuthOptions _options;
 
     public AuthorizationController(
@@ -70,7 +73,13 @@ public class AuthorizationController : ControllerBase
                 return ForbidWithError(Errors.LoginRequired, "The user is not logged in.");
             }
 
-            return Redirect(BuildLoginUrl());
+            return Redirect(BuildSpaUrl(_options.LoginUrl));
+        }
+
+        // The consent screen sends the user back here with consent=denied when they decline.
+        if (string.Equals(request.GetParameter(ConsentParameter)?.ToString(), ConsentDenied, StringComparison.Ordinal))
+        {
+            return ForbidWithError(Errors.AccessDenied, "The user denied the authorization request.");
         }
 
         if (!await _signInManager.CanSignInAsync(user))
@@ -81,20 +90,14 @@ public class AuthorizationController : ControllerBase
         var application = await _applicationManager.FindByClientIdAsync(request.ClientId!, cancellationToken)
             ?? throw new InvalidOperationException("The calling client application cannot be found.");
 
-        // Only pre-trusted (first-party) clients are auto-approved. Third-party clients need a
-        // consent screen, which does not exist yet, so they are refused rather than silently granted.
-        if (!await _applicationManager.HasConsentTypeAsync(application, ConsentTypes.Implicit, cancellationToken))
-        {
-            return ForbidWithError(Errors.ConsentRequired, "Interactive user consent is required.");
-        }
-
         var applicationId = await _applicationManager.GetIdAsync(application, cancellationToken);
         var scopes = request.GetScopes();
 
         var principal = await _principalFactory.CreateAsync(user, scopes);
         var identity = (ClaimsIdentity)principal.Identity!;
 
-        // Reuse (or create) the permanent authorization so issued tokens can be revoked as a group.
+        // A permanent authorization is the record of the user's consent for this client and these
+        // scopes. It also lets issued tokens be revoked as a group.
         object? authorization = null;
         await foreach (var candidate in _authorizationManager.FindAsync(
             subject: user.Id,
@@ -105,6 +108,23 @@ public class AuthorizationController : ControllerBase
             cancellationToken: cancellationToken))
         {
             authorization = candidate;
+        }
+
+        if (authorization is null)
+        {
+            var consentType = await _applicationManager.GetConsentTypeAsync(application, cancellationToken);
+
+            // Pre-trusted (first-party) clients are approved without asking. Everything else needs
+            // the user's explicit approval, recorded by the consent screen before coming back here.
+            if (consentType != ConsentTypes.Implicit)
+            {
+                if (consentType == ConsentTypes.Explicit && !request.HasPromptValue(PromptValues.None))
+                {
+                    return Redirect(BuildSpaUrl(_options.ConsentUrl));
+                }
+
+                return ForbidWithError(Errors.ConsentRequired, "Interactive user consent is required.");
+            }
         }
 
         authorization ??= await _authorizationManager.CreateAsync(
@@ -158,7 +178,11 @@ public class AuthorizationController : ControllerBase
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
-    private string BuildLoginUrl()
+    /// <summary>
+    /// URL of an SPA page (login or consent) carrying this authorization request as <c>returnUrl</c>,
+    /// so the SPA can send the browser back here once the user has acted.
+    /// </summary>
+    private string BuildSpaUrl(string spaUrl)
     {
         var parameters = Request.HasFormContentType
             ? Request.Form.SelectMany(p => p.Value, (p, value) => new KeyValuePair<string, string?>(p.Key, value))
@@ -177,8 +201,8 @@ public class AuthorizationController : ControllerBase
             Request.Path,
             QueryString.Create(parameters));
 
-        var separator = _options.LoginUrl.Contains('?') ? '&' : '?';
-        return $"{_options.LoginUrl}{separator}returnUrl={Uri.EscapeDataString(returnUrl)}";
+        var separator = spaUrl.Contains('?') ? '&' : '?';
+        return $"{spaUrl}{separator}returnUrl={Uri.EscapeDataString(returnUrl)}";
     }
 
     private ForbidResult ForbidWithError(string error, string description) =>

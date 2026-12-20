@@ -1,3 +1,4 @@
+using Fintrack.Server.Application.Abstractions.OAuth;
 using Fintrack.Server.Infrastructure.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -33,6 +34,7 @@ public static class OAuthServerExtensions
         var oauthOptions = oauthSection.Get<OAuthOptions>() ?? new OAuthOptions();
 
         services.AddScoped<IOAuthPrincipalFactory, OAuthPrincipalFactory>();
+        services.AddScoped<IOAuthConsentService, OAuthConsentService>();
 
         services.AddOpenIddict()
             .AddCore(options =>

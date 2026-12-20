@@ -1,10 +1,12 @@
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from '@/composables/useAuth';
+import { leaveSpaTo, parseAuthorizeReturnUrl } from '@/shared/utils/oauthReturnUrl';
 
 export function useLoginForm() {
   const { login } = useAuth();
   const router = useRouter();
+  const route = useRoute();
 
   const email = ref('');
   const password = ref('');
@@ -19,6 +21,13 @@ export function useLoginForm() {
     loading.value = false;
 
     if (success) {
+      // Login was requested by an OAuth client: resume its authorization request.
+      const authorizeRequest = parseAuthorizeReturnUrl(route.query.returnUrl);
+      if (authorizeRequest) {
+        leaveSpaTo(authorizeRequest.url);
+        return;
+      }
+
       await router.push('/app');
       return;
     }

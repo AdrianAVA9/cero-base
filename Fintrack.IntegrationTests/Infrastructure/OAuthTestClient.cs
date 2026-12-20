@@ -14,16 +14,27 @@ namespace Fintrack.IntegrationTests.Infrastructure
         public const string ClientId = "integration-test-client";
         public const string RedirectUri = "http://localhost:5173/auth/callback";
 
-        public static async Task CreateAsync(IServiceProvider services)
+        public const string ExplicitConsentClientId = "integration-test-third-party";
+        public const string ExplicitConsentClientName = "Third Party App";
+
+        /// <summary>A third-party style client: the user must approve it on the consent screen.</summary>
+        public static Task CreateExplicitConsentAsync(IServiceProvider services) =>
+            CreateAsync(services, ExplicitConsentClientId, ExplicitConsentClientName, ConsentTypes.Explicit);
+
+        public static Task CreateAsync(IServiceProvider services) =>
+            CreateAsync(services, ClientId, "Integration test client", ConsentTypes.Implicit);
+
+        private static async Task CreateAsync(
+            IServiceProvider services, string clientId, string displayName, string consentType)
         {
             var manager = services.GetRequiredService<IOpenIddictApplicationManager>();
 
             var descriptor = new OpenIddictApplicationDescriptor
             {
-                ClientId = ClientId,
+                ClientId = clientId,
                 ClientType = ClientTypes.Public,
-                ConsentType = ConsentTypes.Implicit,
-                DisplayName = "Integration test client",
+                ConsentType = consentType,
+                DisplayName = displayName,
                 RedirectUris = { new Uri(RedirectUri) },
                 Permissions =
                 {

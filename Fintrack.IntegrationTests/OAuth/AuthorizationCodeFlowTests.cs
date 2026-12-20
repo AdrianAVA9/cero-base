@@ -113,6 +113,22 @@ namespace Fintrack.IntegrationTests.OAuth
             expense.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         }
 
+        [Theory]
+        [InlineData("/api/v1/transactions?year=2026&month=1")]
+        [InlineData("/api/v1/dashboard/summary")]
+        public async Task Should_ReturnForbidden_When_TokenLacksScopesForAggregateEndpoint(string url)
+        {
+            var client = CreateClient();
+            await LoginAsync(client);
+
+            // These endpoints combine several resources; a token scoped to categories must not read them.
+            var tokens = await RunCodeFlowAsync(client, Permissions.CategoriesRead);
+
+            var response = await GetWithBearerAsync(url, tokens.AccessToken!);
+
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
         // ═══════════════════════════════════════════════════════════════
         // Protocol rejections
         // ═══════════════════════════════════════════════════════════════

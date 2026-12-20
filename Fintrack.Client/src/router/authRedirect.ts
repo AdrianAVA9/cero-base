@@ -1,6 +1,8 @@
 /** Public files that should not go through PWA or auth heuristics (must match static files under wwwroot / Vite public). */
 const WELL_KNOWN_STATIC_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/favicon.ico'])
 
+export const OAUTH_CONSENT_PATH = '/auth/consent'
+
 function isWellKnownStaticPath(path: string): boolean {
   return WELL_KNOWN_STATIC_PATHS.has(path)
 }
@@ -42,6 +44,10 @@ export function getAuthRedirectForPath(
   isAuthenticated: boolean,
 ): string | null {
   if (isWellKnownStaticPath(path)) return null
+  // The OAuth consent screen lives in the auth domain but is for signed-in users. When the session
+  // is missing it recovers by itself (back through the authorization endpoint, which keeps the
+  // original request), so it is never redirected from here.
+  if (path === OAUTH_CONSENT_PATH) return null
   const isAuthDomain = path.startsWith('/auth')
   const isAppDomain = path.startsWith('/app')
   const isAdminDomain = path.startsWith('/admin')

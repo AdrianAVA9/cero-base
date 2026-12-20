@@ -172,6 +172,7 @@ El Worker reescribe el host, por lo que el backend ve `…azurewebsites.net` y n
 | `OAuth__EncryptionCertificatePassword` | Contraseña del PFX de cifrado | Si el PFX la tiene |
 | `OAuth__LoginUrl` | Por defecto `/auth/login` | No |
 | `OAuth__ConsentUrl` | Por defecto `/auth/consent` | No |
+| `OAuth__RegistrationsPerHour` | Por defecto `30` (registros de clientes OAuth por hora, para todo el servidor) | No |
 
 > **Importante:** fuera de `Development`, la aplicación **no inicia** si faltan los certificados o no se pueden leer. Es intencional: con llaves temporales, cada reinicio invalidaría todos los tokens emitidos.
 >
@@ -208,8 +209,44 @@ Un `push` a `main` despliega a producción y ejecuta la migración en Supabase. 
 2. Desplegar en Cloudflare la versión actualizada de `cerobase-proxy`.
 3. Hacer merge de la rama a `main`.
 4. Verificar: `https://cerobase.com/.well-known/openid-configuration` debe responder con `"issuer": "https://cerobase.com/"`, y el inicio de sesión de la SPA debe seguir funcionando.
+5. Verificar el servidor MCP: `https://cerobase.com/.well-known/oauth-protected-resource/mcp` debe responder con `"resource": "https://cerobase.com/mcp"`, y un `POST` a `https://cerobase.com/mcp` sin token debe responder `401` con el encabezado `WWW-Authenticate`.
 
 **Plan de reversa:** revertir el merge en `main` (redeploy automático). Las cuatro tablas `OpenIddict*` pueden quedar sin uso o eliminarse con el `Down` de la migración. Los cambios del Worker y los *settings* de Azure son inocuos para la versión anterior.
+
+---
+
+### 3.5 Servidor MCP
+
+El backend expone un servidor **MCP** (Model Context Protocol) en `/mcp` para que asistentes de IA consulten las finanzas del usuario con su autorización.
+
+* **Transporte:** Streamable HTTP, sin estado (no requiere afinidad de sesión detrás del proxy).
+* **SDK:** `ModelContextProtocol.AspNetCore` **2.4.1**. Es la última versión compatible con .NET 8; las versiones 2.5.0 y posteriores requieren .NET 10, y la 2.4.x ya no recibe mantenimiento.
+* **Autenticación:** solo acepta tokens OAuth emitidos para el recurso `https://cerobase.com/mcp` (parámetro `resource`, RFC 8707). No acepta la cookie de sesión ni tokens emitidos solo para la API. A la inversa, un token emitido para el MCP no sirve en la API REST (`401`): un cliente MCP solo puede hacer lo que ofrecen las herramientas.
+* **Descubrimiento:** `/.well-known/oauth-protected-resource/mcp` (RFC 9728) indica el servidor de autorización; `/.well-known/oauth-authorization-server` publica sus endpoints.
+* **Herramientas:**
+
+| Herramienta | Tipo | Qué hace | Scopes requeridos |
+|-------------|------|----------|-------------------|
+| `list_budgets` | Lectura | Presupuestos de un mes | `budgets:read` |
+| `list_transactions` | Lectura | Gastos e ingresos de un mes | `expenses:read`, `incomes:read` |
+| `get_dashboard_summary` | Lectura | Resumen financiero | `budgets:read`, `expenses:read`, `incomes:read` |
+| `list_expense_categories` | Lectura | Categorías de gasto | `categories:read` |
+| `list_income_categories` | Lectura | Categorías de ingreso | `incomes:read` |
+| `create_expense` | Escritura | Registra un gasto (un solo ítem) | `expenses:write` |
+| `create_income` | Escritura | Registra un ingreso (no recurrente) | `incomes:write` |
+
+Un cliente solo ve y puede invocar las herramientas cuyos scopes le fueron concedidos. Las herramientas de escritura únicamente **crean** registros (no editan ni eliminan) y validan monto, fecha, textos y que la categoría esté disponible para el usuario.
+
+#### Registro dinámico de clientes
+
+Los clientes MCP obtienen su `client_id` registrándose en `POST /connect/register` (RFC 7591). El endpoint es anónimo por diseño, por lo que aplica estas restricciones:
+
+* Todo cliente registrado es **público** (sin secreto, PKCE obligatorio) y requiere **consentimiento** del usuario.
+* Solo puede recibir los scopes de la tabla anterior (lectura, más `expenses:write` e `incomes:write`), sin importar lo que solicite. Nunca scopes de eliminación ni de presupuestos o categorías en escritura.
+* URIs de redirección: `https`, `http` únicamente en loopback (`localhost`, `127.0.0.1`), o esquemas privados de aplicaciones nativas. Se rechazan `javascript:`, `data:`, `file:` y similares.
+* Límite global de registros por hora (`OAuth__RegistrationsPerHour`); al excederlo responde `429`.
+
+> **Pendientes conocidos:** la revisión más reciente de la especificación MCP marca el registro dinámico como obsoleto y recomienda *Client ID Metadata Documents*, que aún no está implementado. Los clientes registrados no se depuran automáticamente; quedan marcados con la propiedad `registration = dynamic` en `OpenIddictApplications` para poder identificarlos.
 
 ---
 

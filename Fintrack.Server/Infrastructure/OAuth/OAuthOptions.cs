@@ -28,6 +28,11 @@ public sealed class OAuthOptions
     public string ConsentUrl { get; set; } = "/auth/consent";
 
     /// <summary>
+    /// How many OAuth clients may self-register (dynamic client registration) per hour, for the whole server.
+    /// </summary>
+    public int RegistrationsPerHour { get; set; } = 30;
+
+    /// <summary>
     /// Base64-encoded PFX (with private key) used to sign tokens. Required outside Development/Testing.
     /// Supplied through configuration (e.g. the App Service setting <c>OAuth__SigningCertificate</c>), never committed.
     /// </summary>

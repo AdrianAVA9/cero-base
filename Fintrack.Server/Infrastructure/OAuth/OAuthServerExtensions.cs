@@ -1,8 +1,12 @@
 using Fintrack.Server.Application.Abstractions.OAuth;
 using Fintrack.Server.Infrastructure.Data;
+using Fintrack.Server.Infrastructure.Mcp;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
+using OpenIddict.Server;
 using OpenIddict.Validation.AspNetCore;
 
 namespace Fintrack.Server.Infrastructure.OAuth;
@@ -18,6 +22,10 @@ public static class OAuthServerExtensions
     public const string AuthorizationEndpointPath = "connect/authorize";
     public const string TokenEndpointPath = "connect/token";
     public const string RevocationEndpointPath = "connect/revoke";
+    public const string RegistrationEndpointPath = "connect/register";
+
+    /// <summary>Rate limit applied to dynamic client registration.</summary>
+    public const string RegistrationRateLimitPolicy = "oauth-client-registration";
 
     /// <summary>
     /// Adds the OAuth 2.1 authorization server (authorization code + PKCE, rotating refresh tokens)
@@ -35,6 +43,22 @@ public static class OAuthServerExtensions
 
         services.AddScoped<IOAuthPrincipalFactory, OAuthPrincipalFactory>();
         services.AddScoped<IOAuthConsentService, OAuthConsentService>();
+        services.AddScoped<IOAuthClientRegistrationService, OAuthClientRegistrationService>();
+
+        // Registration is anonymous and writes to the database, so it is capped for the whole server.
+        // One shared window (not per IP): behind the reverse proxy every caller has the same address.
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(RegistrationRateLimitPolicy, _ => RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: RegistrationRateLimitPolicy,
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = Math.Max(1, oauthOptions.RegistrationsPerHour),
+                    Window = TimeSpan.FromHours(1),
+                    QueueLimit = 0
+                }));
+        });
 
         services.AddOpenIddict()
             .AddCore(options =>
@@ -59,6 +83,26 @@ public static class OAuthServerExtensions
                        .RequireProofKeyForCodeExchange();
 
                 options.RegisterScopes(OAuthScopes.All.ToArray());
+
+                // Resource indicators (RFC 8707) are checked in the authorization endpoint against the
+                // MCP resource URI, which depends on the public origin and is only known per request.
+                options.DisableResourceValidation()
+                       .IgnoreResourcePermissions();
+
+                // Advertise dynamic client registration (RFC 7591) in the discovery documents.
+                options.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(builder => builder
+                    .UseInlineHandler(context =>
+                    {
+                        var issuer = context.Issuer ?? context.BaseUri;
+                        if (issuer is not null)
+                        {
+                            context.Metadata["registration_endpoint"] =
+                                new Uri(issuer, RegistrationEndpointPath).AbsoluteUri;
+                        }
+
+                        return default;
+                    })
+                    .SetOrder(int.MaxValue - 100_000));
 
                 ConfigureCredentials(options, oauthOptions, environment);
 
@@ -139,7 +183,9 @@ public static class OAuthServerExtensions
         return app.Use((context, next) =>
         {
             var path = context.Request.Path;
-            if (path.StartsWithSegments("/connect") || path.StartsWithSegments("/.well-known"))
+            if (path.StartsWithSegments("/connect") ||
+                path.StartsWithSegments("/.well-known") ||
+                path.StartsWithSegments(McpResource.EndpointPath))
             {
                 context.Request.Scheme = publicOrigin.Scheme;
                 context.Request.Host = host;

@@ -7,6 +7,7 @@ This repository contains the **CeroBase** project, a web-based personal budget a
 - Start here for cross-project norms. CeroBase is a monorepo with several components.
 - Each component has an `AGENTS.md` file with specific guidelines (e.g., `Fintrack.Server/AGENTS.md`, `Fintrack.Client/AGENTS.md`).
 - Component docs override this file when guidance conflicts.
+- For hosting, deployment and how requests reach the backend, see [`INFRASTRUCTURE.md`](INFRASTRUCTURE.md) (summarized in [section 6](#6-infrastructure--deployment)).
 
 ## 1. Project Overview
 CeroBase tracks income and expenses, manages monthly budgets, and sets savings goals. It offers dashboards and reports for financial clarity, helping users control spending and make better financial decisions securely and efficiently.
@@ -118,3 +119,15 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 - **Frontend Practices:** ALWAYS use Composition API (`<script setup>`) and TypeScript. Avoid Options API unless explicitly requested.
 - **Backend Practices:** Avoid putting business logic directly in controllers; delegate to MediatR handlers and maintain type safety. When refactoring or extending backend behavior across layers, follow [`backend-refactor-quality-gate`](.agents/skills/backend-refactor-quality-gate/SKILL.md) before considering the work complete.
 - **Testing Requirements:** Unit and Integration testing are STRICTLY MANDATORY for every new feature. A feature is not complete until tests are fully executed. **Crucial Routing Rule:** NEVER place tests inside the `Fintrack.Server` project. Unit tests MUST be created inside `Fintrack.Tests/` and Integration tests MUST be created inside `Fintrack.IntegrationTests/`.
+
+## 6. Infrastructure & Deployment
+
+[`INFRASTRUCTURE.md`](INFRASTRUCTURE.md) is the reference for how CeroBase is hosted and deployed. Read it before changing anything that affects routing, authentication, deployment or configuration. Key facts that affect code changes:
+
+- **Topology:** Cloudflare serves the SPA and reverse-proxies backend paths to Azure App Service; PostgreSQL is on Supabase. The browser only ever talks to `cerobase.com`.
+- **New backend route prefixes need two extra changes**, or requests never reach the server:
+  1. The `cerobase-proxy` Cloudflare Worker must forward the prefix (its code is documented in `INFRASTRUCTURE.md`, not stored in this repo).
+  2. The service worker must exclude it: add it to `navigateFallbackDenylist` in `Fintrack.Client/vite.config.ts`.
+- **A push to `main` deploys to production** and applies EF Core migrations on startup. Required application settings must exist in Azure before merging a change that depends on them.
+- **Authentication:** the SPA uses the Identity cookie; OAuth 2.1 (OpenIddict) is for the MCP server at `/mcp` and third-party clients. See sections 3.4 and 3.5 of `INFRASTRUCTURE.md`.
+- **Secrets** (connection strings, OAuth certificates and their passwords) live only in Azure application settings or local user secrets. The repository is public: never commit them, and keep real infrastructure identifiers out of the docs (use the `<placeholder>` style already used there).

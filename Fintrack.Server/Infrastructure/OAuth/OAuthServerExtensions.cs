@@ -207,7 +207,13 @@ public static class OAuthServerExtensions
             return;
         }
 
-        if (environment.IsDevelopment())
+        var hasConfiguredCertificates =
+            !string.IsNullOrWhiteSpace(oauthOptions.SigningCertificate) ||
+            !string.IsNullOrWhiteSpace(oauthOptions.EncryptionCertificate);
+
+        // Development falls back to automatic certificates only when none are configured, so the
+        // production certificate path can be exercised locally by simply configuring them.
+        if (environment.IsDevelopment() && !hasConfiguredCertificates)
         {
             options.AddDevelopmentEncryptionCertificate()
                    .AddDevelopmentSigningCertificate();

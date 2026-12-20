@@ -286,6 +286,22 @@ En el repositorio también existen carpetas de automatización y soporte: `.gith
 3. Pasos de diagnóstico en PowerShell (`az account show`, `az account list --all -o table`, `az ad sp show`).
 4. Despliegue a Azure Web App `Fintrack` (slot `Production`) con `azure/webapps-deploy@v3`.
 
+### Pruebas en pull requests
+
+* **Workflow:** `.github/workflows/pull_request_tests.yml`
+* **Nombre:** `Pull request tests`
+* **Triggers:** `pull_request` hacia `main` y ejecución manual (`workflow_dispatch`)
+* **Flujo de ramas:** las ramas de trabajo se fusionan directamente en `main` (no existe rama `develop`). Como cada merge a `main` despliega a producción, este workflow es la verificación previa.
+
+| Job | Runner | Qué ejecuta |
+|-----|--------|-------------|
+| `backend` | `windows-latest` | Pruebas unitarias (`Fintrack.Tests`) y de integración (`Fintrack.IntegrationTests`, con SQLite en memoria) |
+| `client` | `ubuntu-latest` | `npm ci`, verificación de tipos (`npm run type-check`) y pruebas (`vitest`) |
+
+El job `backend` usa Windows porque `Fintrack.Server.csproj` referencia el proyecto del cliente con una ruta cuya capitalización no coincide con la carpeta, lo cual solo se resuelve en un sistema de archivos que no distingue mayúsculas.
+
+> Para que las pruebas **bloqueen** el merge, hay que marcarlas como obligatorias en GitHub: **Settings → Branches → regla de protección para `main` → Require status checks to pass**, y seleccionar `Backend tests` y `Client tests`. Sin esa regla, el workflow informa el resultado pero no impide fusionar.
+
 ---
 
 ## 6. Observaciones Técnicas y Pendientes por Verificar

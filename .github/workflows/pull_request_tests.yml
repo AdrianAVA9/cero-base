@@ -1,0 +1,80 @@
+# Runs every test suite on pull requests into main.
+# A merge to main deploys to production, so this is the check that runs before that happens.
+
+name: Pull request tests
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run that is still in progress.
+concurrency:
+  group: pull-request-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    # Windows, like the deploy workflow: Fintrack.Server.csproj references the client project through a
+    # path whose letter case does not match the folder name, which only resolves on a case-insensitive
+    # file system.
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.x'
+
+      # Building the server also builds the client project it references, which needs Node.js.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Fintrack.Client/package-lock.json
+
+      - name: Unit tests
+        run: dotnet test ./Fintrack.Tests/Fintrack.Tests.csproj --logger "console;verbosity=minimal"
+
+      # Uses an in-memory SQLite database, so no database service or Docker is needed.
+      - name: Integration tests
+        run: dotnet test ./Fintrack.IntegrationTests/Fintrack.IntegrationTests.csproj --logger "console;verbosity=minimal"
+
+  client:
+    name: Client tests
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: Fintrack.Client
+
+    env:
+      # The prerender plugin depends on Puppeteer; the tests never launch a browser.
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Fintrack.Client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Unit tests
+        run: npx vitest run

@@ -118,6 +118,7 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 - **Commit Messages:** Must strictly follow the Conventional Commits specification.
 - **Frontend Practices:** ALWAYS use Composition API (`<script setup>`) and TypeScript. Avoid Options API unless explicitly requested.
 - **Backend Practices:** Avoid putting business logic directly in controllers; delegate to MediatR handlers and maintain type safety. When refactoring or extending backend behavior across layers, follow [`backend-refactor-quality-gate`](.agents/skills/backend-refactor-quality-gate/SKILL.md) before considering the work complete.
+- **Versioning:** CeroBase has one product version, in `Fintrack.Client/package.json` (shown in Settings → Versión). Follow the [Versioning](#7-versioning) rule on every branch that changes the product.
 - **Testing Requirements:** Unit and Integration testing are STRICTLY MANDATORY for every new feature. A feature is not complete until tests are fully executed. **Crucial Routing Rule:** NEVER place tests inside the `Fintrack.Server` project. Unit tests MUST be created inside `Fintrack.Tests/` and Integration tests MUST be created inside `Fintrack.IntegrationTests/`.
 
 ## 6. Infrastructure & Deployment
@@ -131,3 +132,26 @@ When performing these actions, ALWAYS invoke the corresponding skill FIRST:
 - **A push to `main` deploys to production** and applies EF Core migrations on startup. Required application settings must exist in Azure before merging a change that depends on them.
 - **Authentication:** the SPA uses the Identity cookie; OAuth 2.1 (OpenIddict) is for the MCP server at `/mcp` and third-party clients. See sections 3.4 and 3.5 of `INFRASTRUCTURE.md`.
 - **Secrets** (connection strings, OAuth certificates and their passwords) live only in Azure application settings or local user secrets. The repository is public: never commit them, and keep real infrastructure identifiers out of the docs (use the `<placeholder>` style already used there).
+
+## 7. Versioning
+
+CeroBase follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). The single source of truth is the `version` field of `Fintrack.Client/package.json`; the build injects it into the app, which shows it in Settings → Versión. It covers the whole product (client and server), since both deploy together from `main`.
+
+**Before the final commit of a branch, evaluate everything the branch changes against `main` and bump the version once**, by the highest level that applies:
+
+| Level | When | Conventional Commit signal | Example |
+|-------|------|----------------------------|---------|
+| **MAJOR** (`X.0.0`) | A change that breaks what users or integrations rely on: removed or redesigned core flows, incompatible changes to the public API, OAuth or MCP tools, or data changes that require user action | `!` after the type, or a `BREAKING CHANGE:` footer | `1.4.2` → `2.0.0` |
+| **MINOR** (`x.Y.0`) | New user-visible capability: a new screen, section, option, endpoint or MCP tool, or a visible redesign of an existing one | `feat` | `1.4.2` → `1.5.0` |
+| **PATCH** (`x.y.Z`) | A fix or improvement with no new capability: bug fixes, performance, copy or small visual corrections | `fix`, `perf` | `1.4.2` → `1.4.3` |
+| **No bump** | Nothing a user can perceive: `docs`, `test`, `ci`, `chore`, `build`, `style`, and `refactor` with identical behavior | — | — |
+
+Rules:
+
+- **One bump per branch, by the highest level.** A branch with one `feat` and three `fix` commits is a single MINOR bump. Judge by what actually changed for the user, not only by commit prefixes: a `refactor` that alters behavior is at least a PATCH.
+- **Compare against `main`** (`git diff main...HEAD`, `git log main..HEAD`). If the branch already bumped the version, raise it only when later work calls for a higher level; never bump twice for the same branch.
+- **Lower parts reset to zero** on a higher bump (`1.4.2` → `1.5.0`, not `1.5.2`).
+- **Update both files together:** `version` in `Fintrack.Client/package.json` and the two root entries in `Fintrack.Client/package-lock.json` (`npm version <level> --no-git-tag-version` inside `Fintrack.Client/` does both).
+- **Commit the bump with the change that causes it**, or as a final `chore(release): vX.Y.Z` commit on the branch. Do not create git tags unless asked.
+- **State the bump and the reason** when reporting the work (for example: "1.1.0 → 1.2.0, MINOR: adds daily totals to Activity").
+- If `main` moved to a higher version while the branch was open, rebase the bump on top of the version in `main`.

@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Fintrack.Server.Application.Abstractions.Vision;
+using Fintrack.Server.Infrastructure.BackgroundJobs;
 using Fintrack.Server.Infrastructure.Data;
 using Fintrack.Server.Domain.Abstractions;
 using Fintrack.Server.Domain.Budgets;
@@ -73,6 +75,19 @@ namespace Fintrack.IntegrationTests.Infrastructure
 
                 services.RemoveAll<IVisionExtractionProvider>();
                 services.AddSingleton(VisionExtractionProviderMock);
+
+                // The app's background jobs poll the database from their own threads. Every test shares one
+                // SqliteConnection, which is not thread-safe, so a job querying while a test resets the
+                // database corrupts the connection and fails unrelated tests at random. No test relies on
+                // the jobs running in the background, so they are left out of the test host.
+                var backgroundJobs = services
+                    .Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType?.Namespace == typeof(RecurringTransactionProcessorJob).Namespace)
+                    .ToList();
+                foreach (var backgroundJob in backgroundJobs)
+                {
+                    services.Remove(backgroundJob);
+                }
             });
 
             builder.UseEnvironment("Testing");

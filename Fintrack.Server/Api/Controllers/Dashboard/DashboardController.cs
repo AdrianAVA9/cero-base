@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using Fintrack.Server.Infrastructure.Authorization;
 using Fintrack.Server.Application.Dashboard.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -20,7 +21,11 @@ namespace Fintrack.Server.Api.Controllers.Dashboard
             _sender = sender;
         }
 
+        // Aggregates budgets, expenses and incomes, so it needs all three read permissions.
         [HttpGet("summary")]
+        [HasPermission(Permissions.BudgetsRead)]
+        [HasPermission(Permissions.ExpensesRead)]
+        [HasPermission(Permissions.IncomesRead)]
         public async Task<IActionResult> GetSummary([FromQuery] DateTimeOffset? referenceDate, CancellationToken cancellationToken)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);

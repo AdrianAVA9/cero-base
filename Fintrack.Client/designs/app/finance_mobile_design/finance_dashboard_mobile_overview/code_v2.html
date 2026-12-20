@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="#111317" name="theme-color"/>
+<title>CeroBase | Inicio (v2)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin href="https://fonts.gstatic.com" rel="preconnect"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "on-surface-variant": "#bacbbe",
+              "surface-variant": "#333539",
+              "surface-bright": "#37393e",
+              "primary-fixed": "#4dffb1",
+              "on-surface": "#e2e2e8",
+              "on-primary": "#003822",
+              "surface-container-lowest": "#0c0e12",
+              "surface-container": "#1e2024",
+              "outline": "#849589",
+              "surface-container-high": "#282a2e",
+              "surface-dim": "#111317",
+              "surface": "#111317",
+              "background": "#111317",
+              "outline-variant": "#3b4a40",
+              "surface-container-low": "#1a1c20",
+              "primary": "#77ffbb",
+              "surface-container-highest": "#333539",
+              "primary-container": "#05e699",
+              "on-background": "#e2e2e8",
+              "cero-danger": "#FF4D4D",
+              "cero-warning": "#FBBF24"
+            },
+            fontFamily: {
+              "headline": ["Manrope"],
+              "body": ["Inter"],
+              "label": ["Inter"]
+            },
+            borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "2xl": "0.75rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            background-color: #111317;
+            color: #F3F4F6;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            min-height: max(884px, 100dvh);
+        }
+        html { color-scheme: dark; }
+        h1, h2, h3 { text-wrap: balance; }
+        a, button { touch-action: manipulation; }
+        .amount { font-variant-numeric: tabular-nums; }
+        a:focus-visible, button:focus-visible {
+            outline: 2px solid #05E699;
+            outline-offset: 2px;
+            border-radius: 0.5rem;
+        }
+        /* Review-only state switch: shows the screen with data or empty */
+        [data-state="data"] .only-empty { display: none; }
+        [data-state="empty"] .only-data { display: none; }
+    </style>
+</head>
+<body class="bg-surface-dim min-h-screen pb-32 overflow-x-hidden" data-state="data">
+
+<!-- TopAppBar (same as the current app Header) -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-6 h-16 bg-[#111317]/80 backdrop-blur-xl">
+<div class="flex items-center gap-2">
+<span class="text-xl font-black text-[#05E699] tracking-tighter font-headline" translate="no">CEROBASE</span>
+</div>
+<div class="flex items-center gap-2">
+<button aria-label="Notificaciones" class="w-11 h-11 flex items-center justify-center text-[#F3F4F6] hover:opacity-80 transition-opacity">
+<span aria-hidden="true" class="material-symbols-outlined">notifications</span>
+</button>
+<button aria-label="Cuenta" class="w-11 h-11 flex items-center justify-center">
+<span class="w-8 h-8 rounded-full bg-surface-container-highest flex items-center justify-center">
+<span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant text-[18px]">person</span>
+</span>
+</button>
+</div>
+</header>
+
+<main class="pt-20 px-6 max-w-md mx-auto space-y-8">
+
+<!-- REVIEW ONLY: not part of the screen. Switch between states to review both. -->
+<div class="flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/15 px-3 py-2">
+<span class="text-[11px] text-on-surface-variant">Solo para revisar el diseño</span>
+<div class="flex gap-1">
+<button class="state-btn text-[11px] font-bold px-3 py-1.5 rounded-lg bg-surface-container-highest text-[#F3F4F6]" data-target="data" type="button">Con datos</button>
+<button class="state-btn text-[11px] font-bold px-3 py-1.5 rounded-lg text-on-surface-variant" data-target="empty" type="button">Usuario nuevo</button>
+</div>
+</div>
+
+<!-- 1. Month + balance of the month -->
+<section aria-labelledby="hero-label" class="space-y-4">
+<!-- Month picker: the existing MonthPicker component, same trigger as in Presupuesto. Tap opens the period sheet. -->
+<div class="space-y-1">
+<!-- The month lives in the hero's own label row: no separate block. Compact trigger, 44px touch area. -->
+<!-- The month lives in the hero's own label row: no separate block. Compact trigger, 44px touch area. -->
+<div class="flex items-center justify-between gap-3">
+<p class="text-on-surface-variant font-label text-xs uppercase tracking-[0.2em] font-medium" id="hero-label">Balance del mes</p>
+<button aria-haspopup="dialog" aria-label="Cambiar mes, diciembre 2026" class="group h-11 -my-3 flex items-center" id="month-trigger" type="button">
+<span class="flex items-center gap-1 bg-surface-container group-hover:bg-surface-container-high transition-colors pl-3 pr-2 py-1.5 rounded-full text-xs font-semibold text-[#F3F4F6]">
+Dic 2026
+<span aria-hidden="true" class="material-symbols-outlined text-[16px] text-[#05E699]">expand_more</span>
+</span>
+</button>
+</div>
+<h1 class="only-data amount text-[2.75rem] leading-none font-extrabold font-headline tracking-tight text-[#F3F4F6]">₡437.600</h1>
+<h1 class="only-empty amount text-[2.75rem] leading-none font-extrabold font-headline tracking-tight text-[#F3F4F6]">₡0</h1>
+<p class="only-data text-xs text-on-surface-variant pt-1">Ingresos menos gastos. Día 20 de 31.</p>
+<p class="only-empty text-xs text-on-surface-variant pt-1">Aún no hay movimientos en diciembre.</p>
+</div>
+
+<div class="grid grid-cols-2 gap-3">
+<div class="bg-surface-container rounded-xl p-3.5 space-y-1">
+<span class="text-[10px] text-on-surface-variant uppercase font-bold tracking-wider">Ingresos</span>
+<p class="only-data amount text-[#05E699] font-headline font-bold text-lg leading-tight">₡1.250.000</p>
+<p class="only-empty amount text-[#F3F4F6] font-headline font-bold text-lg leading-tight">₡0</p>
+<p class="only-data flex items-center gap-1 text-[11px] text-on-surface-variant">
+<span aria-hidden="true" class="material-symbols-outlined text-[14px] text-[#05E699]">trending_up</span>
+4% más que en nov
+</p>
+</div>
+<div class="bg-surface-container rounded-xl p-3.5 space-y-1">
+<span class="text-[10px] text-on-surface-variant uppercase font-bold tracking-wider">Gastos</span>
+<p class="only-data amount text-cero-danger font-headline font-bold text-lg leading-tight">₡812.400</p>
+<p class="only-empty amount text-[#F3F4F6] font-headline font-bold text-lg leading-tight">₡0</p>
+<!-- For expenses, going up is the bad direction: warning color, not green -->
+<p class="only-data flex items-center gap-1 text-[11px] text-on-surface-variant">
+<span aria-hidden="true" class="material-symbols-outlined text-[14px] text-cero-warning">trending_up</span>
+12% más que en nov
+</p>
+</div>
+</div>
+</section>
+
+<!-- 2. Budget widget: the overall answer first, then every category in the same card.
+     Shows the 5 most used; "Ver los 7" expands the rest in place. Each row opens that budget's detail. -->
+<section aria-labelledby="budget-title" class="only-data bg-surface-container rounded-2xl p-5 space-y-4">
+<div class="flex justify-between items-center gap-3">
+<h2 class="font-headline font-bold text-lg" id="budget-title">Presupuesto del mes</h2>
+<a class="text-[#05E699] text-sm font-medium h-11 -my-3 flex items-center" href="#">Ajustar</a>
+</div>
+
+<div class="flex justify-between items-center gap-3">
+<p class="amount text-sm text-on-surface-variant">
+<span class="text-[#F3F4F6] font-headline font-bold text-xl">₡742.400</span> de ₡900.000
+</p>
+<span class="flex items-center gap-1 text-cero-warning text-xs font-bold bg-cero-warning/10 px-2 py-1 rounded-lg shrink-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[14px]">speed</span>
+Vas adelantado
+</span>
+</div>
+
+<!-- Bar with "today" marker: spent 82%, month elapsed 65% -->
+<div aria-label="Has gastado el 82% del presupuesto y ha pasado el 65% del mes" role="img">
+<div class="relative">
+<div class="w-full bg-surface-container-highest h-2.5 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-cero-warning" style="width: 82%"></div>
+</div>
+<div class="absolute -top-1.5 -bottom-1.5 w-0.5 bg-[#F3F4F6] rounded-full" style="left: 65%"></div>
+</div>
+<div class="relative h-5 mt-1.5 text-[10px] text-on-surface-variant">
+<span class="absolute -translate-x-1/2 font-semibold text-[#F3F4F6]" style="left: 65%">Hoy</span>
+<span class="amount absolute right-0">82%</span>
+</div>
+</div>
+
+<p class="amount text-sm text-on-surface leading-relaxed">
+Has gastado ₡161.800 más de lo esperado para el día 20.
+Te quedan <span class="font-semibold text-[#F3F4F6]">₡157.600</span>: unos ₡14.300 por día hasta fin de mes.
+</p>
+
+<!-- Categories, sorted by % used (most urgent first) -->
+<div class="pt-2 space-y-1">
+<p class="text-xs text-on-surface-variant font-medium">Por categoría</p>
+<ul id="budget-list">
+<li>
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">restaurant</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Restaurantes</h3>
+<p class="amount text-xs text-cero-danger truncate">Excedido por ₡12.000</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-cero-danger">110%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-cero-danger" style="width: 100%"></div>
+</div>
+</a>
+</li>
+<li>
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">home</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Alquiler</h3>
+<p class="amount text-xs text-on-surface-variant truncate">Usado por completo</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-[#F3F4F6]">100%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<!-- Exactly 100%: neutral, not a warning (e.g. fixed expenses paid in full) -->
+<div class="h-full rounded-full bg-on-surface-variant" style="width: 100%"></div>
+</div>
+</a>
+</li>
+<li>
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">shopping_cart</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Supermercado</h3>
+<p class="amount text-xs text-cero-warning truncate">Cerca del límite: quedan ₡22.000</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-cero-warning">91%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-cero-warning" style="width: 91%"></div>
+</div>
+</a>
+</li>
+<li>
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">directions_bus</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Transporte</h3>
+<p class="amount text-xs text-on-surface-variant truncate">Quedan ₡22.000</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-[#05E699]">76%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-gradient-to-r from-primary-fixed to-primary-container" style="width: 76%"></div>
+</div>
+</a>
+</li>
+<li>
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">electric_bolt</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Servicios</h3>
+<p class="amount text-xs text-on-surface-variant truncate">Quedan ₡34.000</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-[#05E699]">60%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-gradient-to-r from-primary-fixed to-primary-container" style="width: 60%"></div>
+</div>
+</a>
+</li>
+<li class="budget-extra hidden">
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">movie</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Entretenimiento</h3>
+<p class="amount text-xs text-on-surface-variant truncate">Quedan ₡41.600</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-[#05E699]">48%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-gradient-to-r from-primary-fixed to-primary-container" style="width: 48%"></div>
+</div>
+</a>
+</li>
+<li class="budget-extra hidden">
+<a class="block -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors space-y-2" href="#">
+<div class="flex justify-between items-center gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">favorite</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface truncate">Salud</h3>
+<p class="amount text-xs text-on-surface-variant truncate">Quedan ₡50.000</p>
+</div>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="amount font-headline font-bold text-sm text-[#05E699]">33%</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px] text-on-surface-variant/50">chevron_right</span>
+</div>
+</div>
+<div class="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
+<div class="h-full rounded-full bg-gradient-to-r from-primary-fixed to-primary-container" style="width: 33%"></div>
+</div>
+</a>
+</li>
+</ul>
+</div>
+
+<button aria-controls="budget-list" aria-expanded="false" class="w-full h-11 rounded-xl bg-surface-container-highest hover:bg-surface-bright transition-colors text-[#F3F4F6] font-bold text-sm flex items-center justify-center gap-1" id="budget-toggle" type="button">
+<span id="budget-toggle-label">Ver los 7</span>
+<span aria-hidden="true" class="material-symbols-outlined text-[18px]" id="budget-toggle-icon">expand_more</span>
+</button>
+
+<!-- Spending in categories that have no budget -->
+<a class="flex items-center justify-between gap-3 -mx-2 px-2 py-2.5 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<div class="flex items-center gap-3 min-w-0">
+<span aria-hidden="true" class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0">help</span>
+<div class="min-w-0">
+<h3 class="font-bold text-sm text-on-surface">Sin presupuesto</h3>
+<p class="text-xs text-on-surface-variant">Gastos en 2 categorías sin límite</p>
+</div>
+</div>
+<span class="amount font-headline font-bold text-sm text-[#F3F4F6] shrink-0">₡70.000</span>
+</a>
+</section>
+
+<!-- 2b. Empty: no budgets yet -->
+<section class="only-empty bg-surface-container rounded-2xl p-5 space-y-4">
+<div>
+<h2 class="font-headline font-bold text-lg">Presupuesto del mes</h2>
+<p class="text-sm text-on-surface-variant mt-1 leading-relaxed">Todavía no tienes presupuestos para diciembre. Define cuánto quieres gastar por categoría y aquí verás si vas al día.</p>
+</div>
+<a class="inline-flex items-center justify-center h-11 px-5 rounded-xl bg-primary-container text-on-primary font-bold text-sm" href="#">Crear presupuesto</a>
+</section>
+
+<!-- 4. Where the money goes (top 3 categories + rest) -->
+<section aria-labelledby="where-title" class="only-data bg-surface-container rounded-2xl p-5 space-y-4">
+<h2 class="font-headline font-bold text-lg" id="where-title">En qué se va tu dinero</h2>
+<div aria-label="Supermercado 28%, Alquiler 25%, Restaurantes 16%, otras categorías 31%" class="flex h-2.5 w-full gap-0.5 rounded-full overflow-hidden" role="img">
+<div class="h-full bg-[#8FA8FF]" style="width: 28%"></div>
+<div class="h-full bg-[#F2A65A]" style="width: 25%"></div>
+<div class="h-full bg-[#C792EA]" style="width: 16%"></div>
+<div class="h-full bg-surface-container-highest" style="width: 31%"></div>
+</div>
+<ul class="space-y-3 text-sm">
+<li class="flex items-center justify-between gap-3">
+<span class="flex items-center gap-2.5 min-w-0"><span class="w-2.5 h-2.5 rounded-full bg-[#8FA8FF] shrink-0"></span><span class="truncate">Supermercado</span></span>
+<span class="amount shrink-0"><span class="font-semibold">₡228.000</span> <span class="text-on-surface-variant text-xs ml-1">28%</span></span>
+</li>
+<li class="flex items-center justify-between gap-3">
+<span class="flex items-center gap-2.5 min-w-0"><span class="w-2.5 h-2.5 rounded-full bg-[#F2A65A] shrink-0"></span><span class="truncate">Alquiler</span></span>
+<span class="amount shrink-0"><span class="font-semibold">₡200.000</span> <span class="text-on-surface-variant text-xs ml-1">25%</span></span>
+</li>
+<li class="flex items-center justify-between gap-3">
+<span class="flex items-center gap-2.5 min-w-0"><span class="w-2.5 h-2.5 rounded-full bg-[#C792EA] shrink-0"></span><span class="truncate">Restaurantes</span></span>
+<span class="amount shrink-0"><span class="font-semibold">₡132.000</span> <span class="text-on-surface-variant text-xs ml-1">16%</span></span>
+</li>
+<li class="flex items-center justify-between gap-3 text-on-surface-variant">
+<span class="flex items-center gap-2.5 min-w-0"><span class="w-2.5 h-2.5 rounded-full bg-surface-container-highest shrink-0"></span><span class="truncate">Otras categorías</span></span>
+<span class="amount shrink-0"><span class="font-semibold">₡252.400</span> <span class="text-xs ml-1">31%</span></span>
+</li>
+</ul>
+</section>
+
+<!-- 5. Full-year trend: income vs expenses, January to December of the selected year.
+     The selected month is highlighted; months that have not happened yet stay empty. -->
+<section aria-labelledby="trend-title" class="only-data bg-surface-container rounded-2xl p-5">
+<div class="flex justify-between items-start gap-3 mb-5">
+<div>
+<h2 class="font-headline font-bold text-lg" id="trend-title">Tu año 2026</h2>
+<p class="text-xs text-on-surface-variant mt-0.5">Ingresos y gastos por mes</p>
+</div>
+<div class="flex flex-col gap-1 text-[11px] text-on-surface-variant shrink-0">
+<span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm bg-[#05E699]"></span>Ingresos</span>
+<span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm bg-cero-danger"></span>Gastos</span>
+</div>
+</div>
+<div aria-label="Ingresos y gastos de enero a diciembre de 2026. Diciembre: ingresos ₡1.250.000, gastos ₡812.400" class="h-32 grid grid-cols-12 items-end" role="img">
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 92%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 63%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 92%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 60%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 92%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 69%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 94%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 65%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 94%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 62%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 94%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 67%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 94%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 72%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 94%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 67%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 96%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 61%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 96%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 70%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px] opacity-40"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 96%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 58%"></div></div>
+<div class="h-full flex items-end gap-0.5 px-[3px]"><div class="flex-1 bg-[#05E699] rounded-t" style="height: 100%"></div><div class="flex-1 bg-cero-danger rounded-t" style="height: 65%"></div></div>
+</div>
+<div aria-hidden="true" class="grid grid-cols-12 mt-2 text-[9px] tracking-tight text-on-surface-variant text-center">
+<span>ene</span><span>feb</span><span>mar</span><span>abr</span><span>may</span><span>jun</span><span>jul</span><span>ago</span><span>sep</span><span>oct</span><span>nov</span><span class="font-bold text-[#F3F4F6]">dic</span>
+</div>
+</section>
+
+<!-- 6. Recent activity (5 rows, each opens the transaction) -->
+<section aria-labelledby="activity-title" class="space-y-4">
+<div class="flex justify-between items-center">
+<h2 class="font-headline font-bold text-xl tracking-tight" id="activity-title">Actividad reciente</h2>
+<a class="only-data text-[#05E699] text-sm font-medium h-11 flex items-center" href="#">Ver toda</a>
+</div>
+
+<div class="only-data space-y-1">
+<a class="flex items-center justify-between gap-3 p-4 bg-surface-container-low hover:bg-surface-container transition-colors rounded-xl" href="#">
+<div class="flex items-center gap-4 min-w-0">
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+<span aria-hidden="true" class="material-symbols-outlined text-white">shopping_cart</span>
+</div>
+<div class="min-w-0">
+<p class="font-bold text-sm truncate">Auto Mercado</p>
+<p class="text-xs text-on-surface-variant truncate">Supermercado, hoy 10:42</p>
+</div>
+</div>
+<span class="amount font-headline font-bold text-cero-danger shrink-0">-₡38.450</span>
+</a>
+<a class="flex items-center justify-between gap-3 p-4 bg-surface-container-low hover:bg-surface-container transition-colors rounded-xl" href="#">
+<div class="flex items-center gap-4 min-w-0">
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+<span aria-hidden="true" class="material-symbols-outlined text-white">restaurant</span>
+</div>
+<div class="min-w-0">
+<p class="font-bold text-sm truncate">Soda Tapia</p>
+<!-- A split expense names how many categories it covers -->
+<p class="text-xs text-on-surface-variant truncate">Restaurantes y 1 más, ayer</p>
+</div>
+</div>
+<span class="amount font-headline font-bold text-cero-danger shrink-0">-₡12.800</span>
+</a>
+<a class="flex items-center justify-between gap-3 p-4 bg-surface-container-low hover:bg-surface-container transition-colors rounded-xl" href="#">
+<div class="flex items-center gap-4 min-w-0">
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+<span aria-hidden="true" class="material-symbols-outlined text-white">payments</span>
+</div>
+<div class="min-w-0">
+<p class="font-bold text-sm truncate">Salario</p>
+<p class="text-xs text-on-surface-variant truncate">Ingreso, 15 dic</p>
+</div>
+</div>
+<span class="amount font-headline font-bold text-[#05E699] shrink-0">+₡625.000</span>
+</a>
+<a class="flex items-center justify-between gap-3 p-4 bg-surface-container-low hover:bg-surface-container transition-colors rounded-xl" href="#">
+<div class="flex items-center gap-4 min-w-0">
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+<span aria-hidden="true" class="material-symbols-outlined text-white">electric_bolt</span>
+</div>
+<div class="min-w-0">
+<p class="font-bold text-sm truncate">CNFL</p>
+<p class="text-xs text-on-surface-variant truncate">Servicios, 14 dic</p>
+</div>
+</div>
+<span class="amount font-headline font-bold text-cero-danger shrink-0">-₡27.300</span>
+</a>
+<a class="flex items-center justify-between gap-3 p-4 bg-surface-container-low hover:bg-surface-container transition-colors rounded-xl" href="#">
+<div class="flex items-center gap-4 min-w-0">
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+<span aria-hidden="true" class="material-symbols-outlined text-white">directions_bus</span>
+</div>
+<div class="min-w-0">
+<p class="font-bold text-sm truncate">Recarga de bus</p>
+<p class="text-xs text-on-surface-variant truncate">Transporte, 12 dic</p>
+</div>
+</div>
+<span class="amount font-headline font-bold text-cero-danger shrink-0">-₡10.000</span>
+</a>
+</div>
+
+<!-- Empty: nothing registered yet -->
+<div class="only-empty bg-surface-container-low rounded-xl p-5 space-y-4">
+<p class="text-sm text-on-surface-variant leading-relaxed">Registra tu primer gasto o ingreso y aparecerá aquí.</p>
+<a class="inline-flex items-center justify-center h-11 px-5 rounded-xl bg-surface-container-highest text-[#F3F4F6] font-bold text-sm" href="#">Registrar movimiento</a>
+</div>
+</section>
+</main>
+
+<!-- BottomNavBar (same as the current app Sidebar) -->
+<nav aria-label="Navegación principal" class="fixed bottom-0 w-full rounded-t-3xl z-50 bg-[#1E2228]/90 backdrop-blur-md border-t border-white/5 shadow-[0_-4px_40px_rgba(5,230,153,0.05)] flex justify-around items-center px-4 pb-8 pt-3">
+<a aria-current="page" class="flex flex-col items-center justify-center text-[#05E699] relative after:content-[''] after:absolute after:-bottom-2 after:w-1 after:h-1 after:bg-[#05E699] after:rounded-full" href="#">
+<span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="text-[10px] font-medium tracking-wide uppercase mt-1">Inicio</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#9CA3AF] hover:text-[#05E699] transition-colors" href="#">
+<span aria-hidden="true" class="material-symbols-outlined">receipt_long</span>
+<span class="text-[10px] font-medium tracking-wide uppercase mt-1">Actividad</span>
+</a>
+<button class="flex flex-col items-center justify-center text-[#9CA3AF] hover:text-[#05E699] transition-colors" type="button">
+<span aria-hidden="true" class="material-symbols-outlined">add_circle</span>
+<span class="text-[10px] font-medium tracking-wide uppercase mt-1">Agregar</span>
+</button>
+<a class="flex flex-col items-center justify-center text-[#9CA3AF] hover:text-[#05E699] transition-colors" href="#">
+<span aria-hidden="true" class="material-symbols-outlined">account_balance_wallet</span>
+<span class="text-[10px] font-medium tracking-wide uppercase mt-1">Presupuesto</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#9CA3AF] hover:text-[#05E699] transition-colors" href="#">
+<span aria-hidden="true" class="material-symbols-outlined">settings</span>
+<span class="text-[10px] font-medium tracking-wide uppercase mt-1">Ajustes</span>
+</a>
+</nav>
+
+<!-- Period sheet: the existing MonthPicker overlay, unchanged. Opens from the month button. -->
+<div aria-labelledby="month-sheet-title" aria-modal="true" class="hidden fixed inset-0 z-[110] flex items-end justify-center" id="month-sheet" role="dialog">
+<div class="absolute inset-0 bg-black/70 backdrop-blur-md" data-close></div>
+<div class="relative w-full max-w-md bg-surface-container-low rounded-t-2xl p-8 shadow-2xl border border-white/[0.02]" style="overscroll-behavior: contain">
+<div class="w-12 h-1.5 bg-on-surface-variant/10 rounded-full mx-auto mb-8"></div>
+<div class="flex items-center justify-between mb-8">
+<button aria-label="Año anterior" class="w-10 h-10 flex items-center justify-center rounded-lg bg-surface-container hover:bg-surface-variant transition-colors text-on-surface-variant" type="button">
+<span aria-hidden="true" class="material-symbols-outlined">chevron_left</span>
+</button>
+<div class="text-center">
+<h2 class="text-xs font-extrabold text-[#05E699] uppercase tracking-[0.3em] mb-1" id="month-sheet-title">Seleccionar Periodo</h2>
+<div class="text-3xl font-headline font-extrabold text-on-surface tracking-tighter">2026</div>
+</div>
+<button aria-label="Año siguiente" class="w-10 h-10 flex items-center justify-center rounded-lg bg-surface-container hover:bg-surface-variant transition-colors text-on-surface-variant" type="button">
+<span aria-hidden="true" class="material-symbols-outlined">chevron_right</span>
+</button>
+</div>
+<div class="grid grid-cols-3 gap-3 mb-10 text-[11px] font-extrabold uppercase tracking-widest">
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Enero</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Febrero</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Marzo</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Abril</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Mayo</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Junio</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Julio</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Agosto</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Septiembre</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Octubre</button>
+<button class="py-3 px-2 rounded-lg bg-surface-container text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-container-highest" type="button">Noviembre</button>
+<button aria-pressed="true" class="py-3 px-2 rounded-lg bg-[#05E699] text-[#003822] shadow-lg shadow-[#05E699]/20 scale-105" type="button">Diciembre</button>
+</div>
+<button class="w-full bg-[#05E699] py-3 rounded-xl text-[#003822] font-headline font-extrabold text-[10px] uppercase tracking-[0.2em] flex items-center justify-center gap-3" data-close type="button">
+<span aria-hidden="true" class="material-symbols-outlined text-xl">check_circle</span>
+Confirmar Selección
+</button>
+</div>
+</div>
+
+<script>
+  // Mock of the MonthPicker sheet opening and closing.
+  (function () {
+    var sheet = document.getElementById('month-sheet');
+    document.getElementById('month-trigger').addEventListener('click', function () {
+      sheet.classList.remove('hidden');
+    });
+    sheet.querySelectorAll('[data-close]').forEach(function (el) {
+      el.addEventListener('click', function () { sheet.classList.add('hidden'); });
+    });
+  })();
+
+  // Mock of the budget widget expanding to show every budget.
+  (function () {
+    var btn = document.getElementById('budget-toggle');
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      document.querySelectorAll('.budget-extra').forEach(function (li) { li.classList.toggle('hidden', !open); });
+      document.getElementById('budget-toggle-label').textContent = open ? 'Ver menos' : 'Ver los 7';
+      document.getElementById('budget-toggle-icon').textContent = open ? 'expand_less' : 'expand_more';
+    });
+  })();
+
+  // Review-only: switch between "with data" and "new user" states.
+  document.querySelectorAll('.state-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.body.dataset.state = btn.dataset.target;
+      document.querySelectorAll('.state-btn').forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('bg-surface-container-highest', on);
+        b.classList.toggle('text-[#F3F4F6]', on);
+        b.classList.toggle('text-on-surface-variant', !on);
+      });
+    });
+  });
+</script>
+</body></html>

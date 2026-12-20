@@ -75,7 +75,7 @@ public sealed class FinanceReadTools
     }
 
     [McpServerTool(Name = "get_dashboard_summary", Title = "Get dashboard summary", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Summarises the user's finances: balance, monthly income and expenses with their change, top spending categories, top budgets and recent transactions.")]
+    [Description("Summarises the user's finances for the month of the reference date: income, expenses and their net (totalBalance), change against the previous month, income and expenses for each month of that year, top spending categories, every budget with its progress, spending in categories without a budget and recent transactions.")]
     [HasPermission(Permissions.BudgetsRead)]
     [HasPermission(Permissions.ExpensesRead)]
     [HasPermission(Permissions.IncomesRead)]

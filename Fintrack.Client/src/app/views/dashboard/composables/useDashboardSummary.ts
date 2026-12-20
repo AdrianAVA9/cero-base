@@ -1,41 +1,55 @@
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import dashboardService, { type DashboardSummaryDto } from '@/services/dashboardService'
+import { getReferenceDate } from '../utils/dashboardPeriod'
 
-const padTimePart = (value: number): string => value.toString().padStart(2, '0')
-
-const getCurrentLocalIsoWithOffset = (): string => {
-  const date = new Date()
-  const offset = -date.getTimezoneOffset()
-  const sign = offset >= 0 ? '+' : '-'
-  const absOffset = Math.abs(offset)
-  const offsetHours = padTimePart(Math.floor(absOffset / 60))
-  const offsetMinutes = padTimePart(absOffset % 60)
-
-  return `${date.getFullYear()}-${padTimePart(date.getMonth() + 1)}-${padTimePart(date.getDate())}T${padTimePart(date.getHours())}:${padTimePart(date.getMinutes())}:${padTimePart(date.getSeconds())}${sign}${offsetHours}:${offsetMinutes}`
-}
-
-export const useDashboardSummary = () => {
+/**
+ * Loads the dashboard summary for a month and reloads it when the month changes.
+ * The previous summary stays in place while a new one loads, so the screen does not blank out.
+ */
+export const useDashboardSummary = (month: MaybeRefOrGetter<number>, year: MaybeRefOrGetter<number>) => {
   const dashboardData = ref<DashboardSummaryDto | null>(null)
+  /** The month `dashboardData` belongs to. It trails the requested month while a new one loads. */
+  const loadedMonth = ref(toValue(month))
+  const loadedYear = ref(toValue(year))
   const isLoading = ref(true)
   const hasError = ref(false)
+  let latestRequest = 0
 
   const fetchDashboardData = async (): Promise<void> => {
+    const requestId = ++latestRequest
+    const requestedMonth = toValue(month)
+    const requestedYear = toValue(year)
+
     try {
       isLoading.value = true
       hasError.value = false
-      dashboardData.value = await dashboardService.getDashboardSummary(getCurrentLocalIsoWithOffset())
+      const summary = await dashboardService.getDashboardSummary(getReferenceDate(requestedMonth, requestedYear))
+      // A slower response for a month the user already left must not overwrite the current one.
+      if (requestId === latestRequest) {
+        dashboardData.value = summary
+        loadedMonth.value = requestedMonth
+        loadedYear.value = requestedYear
+      }
     } catch (error) {
-      hasError.value = true
+      if (requestId === latestRequest) {
+        dashboardData.value = null
+        hasError.value = true
+      }
       console.error('Failed to fetch dashboard data:', error)
     } finally {
-      isLoading.value = false
+      if (requestId === latestRequest) {
+        isLoading.value = false
+      }
     }
   }
 
   onMounted(fetchDashboardData)
+  watch([() => toValue(month), () => toValue(year)], fetchDashboardData)
 
   return {
     dashboardData,
+    loadedMonth,
+    loadedYear,
     hasError,
     isLoading,
     fetchDashboardData,

@@ -4,6 +4,10 @@ import { ref, computed, watch } from 'vue'
 const props = defineProps<{
   month: number
   year: number
+  /** Small pill trigger for screens where the period is secondary context, not the main control. */
+  compact?: boolean
+  /** Compact trigger only: accents the pill, e.g. when the period shown is not the current one. */
+  highlighted?: boolean
 }>()
 
 const emit = defineEmits(['update:month', 'update:year'])
@@ -38,6 +42,14 @@ const currentSelectionLabel = computed(() => {
   return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${props.year}`
 })
 
+const compactSelectionLabel = computed(() => {
+  const locale = navigator.language || 'es-ES'
+  const monthName = new Intl.DateTimeFormat(locale, { month: 'short' })
+    .format(new Date(props.year, props.month - 1))
+    .replace('.', '')
+  return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${props.year}`
+})
+
 const changeYear = (delta: number) => {
   tempYear.value += delta
 }
@@ -59,8 +71,29 @@ const close = () => {
 
 <template>
   <div class="relative">
+    <!-- Compact trigger: 44px touch area around a small pill -->
+    <button
+      v-if="compact"
+      type="button"
+      aria-haspopup="dialog"
+      :aria-label="`Cambiar mes, ${currentSelectionLabel}`"
+      class="group h-11 flex items-center"
+      @click="isOpen = true"
+    >
+      <span
+        class="flex items-center gap-1 pl-3 pr-2 py-1.5 rounded-full text-xs font-semibold transition-colors"
+        :class="highlighted
+          ? 'bg-primary-container/15 text-primary-container group-hover:bg-primary-container/25'
+          : 'bg-surface-container text-[#F3F4F6] group-hover:bg-surface-container-high'"
+      >
+        {{ compactSelectionLabel }}
+        <span class="material-symbols-outlined text-[16px] text-primary-container" aria-hidden="true">expand_more</span>
+      </span>
+    </button>
+
     <!-- Trigger Button -->
     <button 
+      v-else
       @click="isOpen = true"
       class="flex items-center gap-3 bg-surface-container-low px-5 py-3 rounded-xl hover:bg-surface-container active:scale-95 transition-all border border-white/[0.02] shadow-lg group"
     >

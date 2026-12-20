@@ -1,14 +1,5 @@
 using MediatR;
 using Fintrack.Server.Infrastructure.Data;
-using Fintrack.Server.Domain.Abstractions;
-using Fintrack.Server.Domain.Budgets;
-using Fintrack.Server.Domain.Enums;
-using Fintrack.Server.Domain.Exceptions;
-using Fintrack.Server.Domain.ExpenseCategories;
-using Fintrack.Server.Domain.Expenses;
-using Fintrack.Server.Domain.Incomes;
-using Fintrack.Server.Domain.SavingsGoals;
-using Fintrack.Server.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -19,16 +10,22 @@ using System.Threading.Tasks;
 
 namespace Fintrack.Server.Application.Dashboard.Queries
 {
+    /// <param name="IncomeChangePercentage">Change against the previous month; null when the previous month had no income to compare with.</param>
+    /// <param name="ExpenseChangePercentage">Change against the previous month; null when the previous month had no expenses to compare with.</param>
+    /// <param name="MonthlyData">The twelve months, January to December, of the reference date's year.</param>
+    /// <param name="TopBudgets">Every budget of the reference month, most used first.</param>
+    /// <param name="UnbudgetedSpending">Spending of the reference month in categories that have no budget.</param>
     public record DashboardSummaryDto(
         decimal TotalBalance,
         decimal MonthlyIncome,
         decimal MonthlyExpenses,
-        double IncomeChangePercentage,
-        double ExpenseChangePercentage,
+        double? IncomeChangePercentage,
+        double? ExpenseChangePercentage,
         List<MonthlyDataDto> MonthlyData,
         List<CategorySummaryDto> TopSpendingCategories,
         List<TransactionDto> RecentTransactions,
-        List<BudgetSummaryDto> TopBudgets
+        List<BudgetSummaryDto> TopBudgets,
+        UnbudgetedSpendingDto UnbudgetedSpending
     );
 
     public record MonthlyDataDto(string Month, decimal Income, decimal Expense);
@@ -36,6 +33,8 @@ namespace Fintrack.Server.Application.Dashboard.Queries
     public record CategorySummaryDto(string CategoryName, decimal Amount, double Percentage, string? Color);
 
     public record BudgetSummaryDto(Guid Id, string CategoryName, decimal TotalBudget, decimal SpentAmount, decimal RemainingAmount, double Percentage, string? Icon, string? Color);
+
+    public record UnbudgetedSpendingDto(decimal Amount, int CategoryCount);
 
     public record TransactionDto(
         string Id,
@@ -46,12 +45,19 @@ namespace Fintrack.Server.Application.Dashboard.Queries
         DateTime Date,
         decimal Amount,
         string Type // "Income" or "Expense"
-    );
+    )
+    {
+        /// <summary>How many distinct categories the transaction is split across. <see cref="CategoryName"/> is the first one.</summary>
+        public int CategoryCount { get; init; } = 1;
+    }
 
     public record GetDashboardSummaryQuery(string UserId, DateTimeOffset? ReferenceDate = null) : IRequest<DashboardSummaryDto>;
 
     public class GetDashboardSummaryQueryHandler : IRequestHandler<GetDashboardSummaryQuery, DashboardSummaryDto>
     {
+        private const int TopSpendingCategoryCount = 3;
+        private const int RecentTransactionCount = 10;
+
         private readonly ApplicationDbContext _dbContext;
 
         public GetDashboardSummaryQueryHandler(ApplicationDbContext dbContext)
@@ -61,149 +67,164 @@ namespace Fintrack.Server.Application.Dashboard.Queries
 
         public async Task<DashboardSummaryDto> Handle(GetDashboardSummaryQuery request, CancellationToken cancellationToken)
         {
+            // Transaction dates are calendar dates stored as UTC, so the month the user is looking at
+            // (taken from their own offset) maps directly onto UTC month boundaries.
+            // Every window is half-open: [start, nextStart). That keeps entries carrying a time of day
+            // on the last day of a month, and keeps later months out of the reference month.
             var referenceDate = request.ReferenceDate ?? DateTimeOffset.UtcNow;
-            var currentMonthStart = new DateTime(referenceDate.Year, referenceDate.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-            var lastMonthStart = currentMonthStart.AddMonths(-1);
-            var lastMonthEnd = currentMonthStart.AddDays(-1);
+            var monthStart = new DateTime(referenceDate.Year, referenceDate.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var nextMonthStart = monthStart.AddMonths(1);
+            var lastMonthStart = monthStart.AddMonths(-1);
+            var yearStart = new DateTime(referenceDate.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var nextYearStart = yearStart.AddYears(1);
 
-            // 1. Monthly stats (and period net shown as TotalBalance — same window as Ingresos/Gastos on the dashboard)
-            var monthlyIncome = (await _dbContext.Incomes
-                .Where(i => i.UserId == request.UserId && i.Date >= currentMonthStart)
-                .Select(i => i.Amount)
-                .ToListAsync(cancellationToken))
-                .Sum();
-
-            var monthlyExpenses = (await _dbContext.Expenses
-                .Where(e => e.UserId == request.UserId && e.Date >= currentMonthStart)
-                .Select(e => e.TotalAmount)
-                .ToListAsync(cancellationToken))
-                .Sum();
-
-            var totalBalance = monthlyIncome - monthlyExpenses;
-
-            // 2. Last month stats for percentage change
-            var lastMonthIncome = (await _dbContext.Incomes
-                .Where(i => i.UserId == request.UserId && i.Date >= lastMonthStart && i.Date <= lastMonthEnd)
-                .Select(i => i.Amount)
-                .ToListAsync(cancellationToken))
-                .Sum();
-
-            var lastMonthExpenses = (await _dbContext.Expenses
-                .Where(e => e.UserId == request.UserId && e.Date >= lastMonthStart && e.Date <= lastMonthEnd)
-                .Select(e => e.TotalAmount)
-                .ToListAsync(cancellationToken))
-                .Sum();
-
-            var incomeChange = lastMonthIncome == 0 ? (monthlyIncome > 0 ? 100 : 0) : (double)((monthlyIncome - lastMonthIncome) / lastMonthIncome) * 100;
-            var expenseChange = lastMonthExpenses == 0 ? (monthlyExpenses > 0 ? 100 : 0) : (double)((monthlyExpenses - lastMonthExpenses) / lastMonthExpenses) * 100;
-
-            // 3. Monthly data (last 6 months)
-            var monthlyData = new List<MonthlyDataDto>();
-            for (int i = 5; i >= 0; i--)
-            {
-                var monthStart = currentMonthStart.AddMonths(-i);
-                var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-                var monthLabel = monthStart.ToString("MMM", CultureInfo.InvariantCulture);
-
-                var incomeTotal = (await _dbContext.Incomes
-                    .Where(inc => inc.UserId == request.UserId && inc.Date >= monthStart && inc.Date <= monthEnd)
-                    .Select(inc => inc.Amount)
+            // 1. Income and expenses per month for the whole year (feeds the yearly chart and the month totals)
+            var incomeByMonth = (await _dbContext.Incomes
+                    .Where(i => i.UserId == request.UserId && i.Date >= yearStart && i.Date < nextYearStart)
+                    .Select(i => new { i.Date, i.Amount })
                     .ToListAsync(cancellationToken))
-                    .Sum();
+                .GroupBy(i => i.Date.Month)
+                .ToDictionary(g => g.Key, g => g.Sum(i => i.Amount));
 
-                var expenseTotal = (await _dbContext.Expenses
-                    .Where(exp => exp.UserId == request.UserId && exp.Date >= monthStart && exp.Date <= monthEnd)
-                    .Select(exp => exp.TotalAmount)
+            var expensesByMonth = (await _dbContext.Expenses
+                    .Where(e => e.UserId == request.UserId && e.Date >= yearStart && e.Date < nextYearStart)
+                    .Select(e => new { e.Date, e.TotalAmount })
                     .ToListAsync(cancellationToken))
-                    .Sum();
+                .GroupBy(e => e.Date.Month)
+                .ToDictionary(g => g.Key, g => g.Sum(e => e.TotalAmount));
 
-                monthlyData.Add(new MonthlyDataDto(monthLabel, incomeTotal, expenseTotal));
-            }
-
-            // 4. Top spending categories (current month)
-            var categorySpendingItems = await _dbContext.ExpenseItems
-                .Include(ei => ei.Expense)
-                .Include(ei => ei.Category)
-                .Where(ei => ei.Expense!.UserId == request.UserId && ei.Expense.Date >= currentMonthStart)
-                .ToListAsync(cancellationToken);
-
-            var categorySpending = categorySpendingItems
-                .GroupBy(ei => new { ei.CategoryId, CategoryName = ei.Category!.Name, CategoryColor = ei.Category.Color })
-                .Select(g => new
-                {
-                    CategoryName = g.Key.CategoryName,
-                    Amount = g.Sum(ei => ei.ItemAmount),
-                    Color = g.Key.CategoryColor
-                })
-                .OrderByDescending(g => g.Amount)
-                .Take(3)
+            var monthlyData = Enumerable.Range(1, 12)
+                .Select(month => new MonthlyDataDto(
+                    new DateTime(referenceDate.Year, month, 1).ToString("MMM", CultureInfo.InvariantCulture),
+                    incomeByMonth.GetValueOrDefault(month, 0m),
+                    expensesByMonth.GetValueOrDefault(month, 0m)))
                 .ToList();
 
-            var topSpendingCategories = categorySpending.Select(cs => new CategorySummaryDto(
-                cs.CategoryName,
-                cs.Amount,
-                monthlyExpenses == 0 ? 0 : (double)(cs.Amount / monthlyExpenses) * 100,
-                cs.Color
-            )).ToList();
+            var monthlyIncome = incomeByMonth.GetValueOrDefault(referenceDate.Month, 0m);
+            var monthlyExpenses = expensesByMonth.GetValueOrDefault(referenceDate.Month, 0m);
 
-            // 5. Recent transactions
-            var recentIncomes = await _dbContext.Incomes
-                .Include(i => i.Category)
-                .Where(i => i.UserId == request.UserId)
-                .OrderByDescending(i => i.Date)
-                .Take(10)
+            // Period net shown as TotalBalance: same window as the month's income and expenses.
+            var totalBalance = monthlyIncome - monthlyExpenses;
+
+            // 2. Previous month, for the percentage change. January compares against December of the year before.
+            decimal lastMonthIncome;
+            decimal lastMonthExpenses;
+            if (referenceDate.Month > 1)
+            {
+                lastMonthIncome = incomeByMonth.GetValueOrDefault(referenceDate.Month - 1, 0m);
+                lastMonthExpenses = expensesByMonth.GetValueOrDefault(referenceDate.Month - 1, 0m);
+            }
+            else
+            {
+                lastMonthIncome = (await _dbContext.Incomes
+                    .Where(i => i.UserId == request.UserId && i.Date >= lastMonthStart && i.Date < monthStart)
+                    .Select(i => i.Amount)
+                    .ToListAsync(cancellationToken))
+                    .Sum();
+
+                lastMonthExpenses = (await _dbContext.Expenses
+                    .Where(e => e.UserId == request.UserId && e.Date >= lastMonthStart && e.Date < monthStart)
+                    .Select(e => e.TotalAmount)
+                    .ToListAsync(cancellationToken))
+                    .Sum();
+            }
+
+            var incomeChange = PercentageChange(monthlyIncome, lastMonthIncome);
+            var expenseChange = PercentageChange(monthlyExpenses, lastMonthExpenses);
+
+            // 3. Spending per category in the reference month
+            var categorySpending = (await _dbContext.ExpenseItems
+                    .Where(ei => ei.Expense!.UserId == request.UserId
+                        && ei.Expense.Date >= monthStart
+                        && ei.Expense.Date < nextMonthStart)
+                    .Select(ei => new
+                    {
+                        ei.CategoryId,
+                        CategoryName = ei.Category!.Name,
+                        CategoryColor = ei.Category.Color,
+                        ei.ItemAmount
+                    })
+                    .ToListAsync(cancellationToken))
+                .GroupBy(ei => ei.CategoryId)
+                .Select(g => new
+                {
+                    CategoryId = g.Key,
+                    g.First().CategoryName,
+                    Color = g.First().CategoryColor,
+                    Amount = g.Sum(ei => ei.ItemAmount)
+                })
+                .OrderByDescending(c => c.Amount)
+                .ToList();
+
+            var topSpendingCategories = categorySpending
+                .Take(TopSpendingCategoryCount)
+                .Select(cs => new CategorySummaryDto(
+                    cs.CategoryName,
+                    cs.Amount,
+                    monthlyExpenses == 0 ? 0 : (double)(cs.Amount / monthlyExpenses) * 100,
+                    cs.Color))
+                .ToList();
+
+            // 4. Latest transactions up to the end of the reference month
+            var recentIncomes = (await _dbContext.Incomes
+                    .Include(i => i.Category)
+                    .Where(i => i.UserId == request.UserId && i.Date < nextMonthStart)
+                    .OrderByDescending(i => i.Date)
+                    .Take(RecentTransactionCount)
+                    .ToListAsync(cancellationToken))
                 .Select(i => new TransactionDto(
                     "inc_" + i.Id,
                     i.Source,
-                    i.Category!.Name,
-                    i.Category.Icon,
-                    i.Category.Color,
+                    i.Category?.Name ?? "General",
+                    i.Category?.Icon,
+                    i.Category?.Color,
                     i.Date,
                     i.Amount,
-                    "Income"
-                ))
-                .ToListAsync(cancellationToken);
+                    "Income"));
 
-            var recentExpenses = await _dbContext.Expenses
-                .Include(e => e.Items)
-                    .ThenInclude(ei => ei.Category)
-                .Where(e => e.UserId == request.UserId)
-                .OrderByDescending(e => e.Date)
-                .Take(10)
-                .ToListAsync(cancellationToken);
+            var recentExpenses = (await _dbContext.Expenses
+                    .Include(e => e.Items)
+                        .ThenInclude(ei => ei.Category)
+                    .Where(e => e.UserId == request.UserId && e.Date < nextMonthStart)
+                    .OrderByDescending(e => e.Date)
+                    .Take(RecentTransactionCount)
+                    .ToListAsync(cancellationToken))
+                .Select(e =>
+                {
+                    var firstCategory = e.Items.FirstOrDefault()?.Category;
+                    return new TransactionDto(
+                        "exp_" + e.Id,
+                        e.Merchant ?? "Expense",
+                        firstCategory?.Name ?? "General",
+                        firstCategory?.Icon ?? "receipt_long",
+                        firstCategory?.Color,
+                        e.Date,
+                        -e.TotalAmount,
+                        "Expense")
+                    {
+                        CategoryCount = Math.Max(1, e.Items.Select(ei => ei.CategoryId).Distinct().Count())
+                    };
+                });
 
-            var mappedExpenses = recentExpenses.Select(e => new TransactionDto(
-                "exp_" + e.Id,
-                e.Merchant ?? "Expense",
-                e.Items.FirstOrDefault()?.Category?.Name ?? "General",
-                e.Items.FirstOrDefault()?.Category?.Icon ?? "receipt_long",
-                e.Items.FirstOrDefault()?.Category?.Color,
-                e.Date,
-                -e.TotalAmount,
-                "Expense"
-            )).ToList();
-
-            var recentTransactions = recentIncomes.Concat(mappedExpenses)
+            var recentTransactions = recentIncomes.Concat(recentExpenses)
                 .OrderByDescending(t => t.Date)
-                .Take(10)
+                .Take(RecentTransactionCount)
                 .ToList();
 
-            // 6. Top budgets (current month)
+            // 5. Budgets of the reference month, and the spending that falls outside them
             var currentBudgets = await _dbContext.Budgets
                 .Include(b => b.Category)
                 .Where(b => b.UserId == request.UserId && b.Month == referenceDate.Month && b.Year == referenceDate.Year)
                 .ToListAsync(cancellationToken);
 
-            var categorySpendingMap = categorySpendingItems
-                .GroupBy(ei => ei.CategoryId)
-                .ToDictionary(g => g.Key, g => g.Sum(ei => ei.ItemAmount));
+            var spentByCategory = categorySpending.ToDictionary(c => c.CategoryId, c => c.Amount);
 
             var topBudgets = currentBudgets.Select(b =>
             {
-                var spent = categorySpendingMap.GetValueOrDefault(b.CategoryId, 0m);
+                var spent = spentByCategory.GetValueOrDefault(b.CategoryId, 0m);
                 var remaining = b.Amount - spent;
                 var percentage = b.Amount > 0 ? (double)(spent / b.Amount) * 100 : 0;
-                
+
                 return new BudgetSummaryDto(
                     b.Id,
                     b.Category?.Name ?? "Unknown",
@@ -218,6 +239,14 @@ namespace Fintrack.Server.Application.Dashboard.Queries
             .OrderByDescending(b => b.Percentage)
             .ToList();
 
+            var budgetedCategoryIds = currentBudgets.Select(b => b.CategoryId).ToHashSet();
+            var unbudgetedCategories = categorySpending
+                .Where(c => !budgetedCategoryIds.Contains(c.CategoryId))
+                .ToList();
+            var unbudgetedSpending = new UnbudgetedSpendingDto(
+                unbudgetedCategories.Sum(c => c.Amount),
+                unbudgetedCategories.Count);
+
             return new DashboardSummaryDto(
                 totalBalance,
                 monthlyIncome,
@@ -227,8 +256,12 @@ namespace Fintrack.Server.Application.Dashboard.Queries
                 monthlyData,
                 topSpendingCategories,
                 recentTransactions,
-                topBudgets
+                topBudgets,
+                unbudgetedSpending
             );
         }
+
+        private static double? PercentageChange(decimal current, decimal previous) =>
+            previous == 0 ? null : (double)((current - previous) / previous) * 100;
     }
 }
